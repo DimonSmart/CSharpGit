@@ -153,6 +153,9 @@ internal sealed class GitSubmoduleService(GitRepositoryCommandRunner runner) : I
         var info = await RequiredAsync(repository, path, cancellationToken);
         if (info.IsInitialized)
             throw new InvalidOperationException("The submodule is already initialized.");
+        var directory = ResolvePath(repository.WorkingDirectory, path);
+        if (Directory.Exists(directory) && Directory.EnumerateFileSystemEntries(directory).Any())
+            throw new InvalidOperationException("The uninitialized submodule directory is not empty.");
         if (info.ErrorMessage is not null || info.IsConflicted)
             throw new InvalidOperationException(info.ErrorMessage ?? "Resolve the gitlink conflict first.");
         await _runner.RunMutationAsync(repository, cancellationToken,
@@ -375,7 +378,10 @@ internal sealed class GitSubmoduleService(GitRepositoryCommandRunner runner) : I
         {
             if (!info.IsInitialized)
             {
-                if (info.IsConflicted || info.ErrorMessage is not null) EnsureSafe(info);
+                EnsureSafe(info);
+                var uninitialized = ResolvePath(directory, info.Path);
+                if (Directory.Exists(uninitialized) && Directory.EnumerateFileSystemEntries(uninitialized).Any())
+                    throw new InvalidOperationException($"Uninitialized submodule '{info.Path}' contains local files.");
                 continue;
             }
             EnsureSafe(info);

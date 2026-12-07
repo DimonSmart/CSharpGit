@@ -31,8 +31,8 @@ public sealed class RepositoryTreeIncrementalReconciliationTests
     [Fact]
     public void EmptyRepositoryStillOffersSubmodulesRoot()
     {
-        var root = Assert.Single(RepositoryTreeDescriptorBuilder.Build([], [], [], [], [], [], [])
-            .Where(node => node.Key == RepositoryTreeDescriptorBuilder.SubmodulesRootKey));
+        var root = Assert.Single(RepositoryTreeDescriptorBuilder.Build([], [], [], [], [], [], []),
+            node => node.Key == RepositoryTreeDescriptorBuilder.SubmodulesRootKey);
         Assert.Empty(root.Children);
     }
 

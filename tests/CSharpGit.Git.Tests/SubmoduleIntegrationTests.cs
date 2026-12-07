@@ -230,6 +230,92 @@ public sealed class SubmoduleIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task PullUpdatesRecordedCommitAndReportsSeparateFailureForDirtySubmodule()
+    {
+        var (parent, source) = CreatePair();
+        var clone = Clone(parent, "pull-submodules");
+        var repository = await OpenAsync(clone);
+        var modules = Service();
+        await modules.InitializeAsync(repository, ModulePath);
+        var sync = GitTestServices.CreateRepositorySyncService();
+
+        var next = AppendChildCommit(source, "remote advance");
+        RunGit(parent, "submodule", "update", "--remote", "--checkout", "--", ModulePath);
+        RunGit(parent, "commit", "-am", "Advance recorded commit");
+        var pulled = await sync.PullAsync(repository, new PullOptions(PullStrategy.FastForwardOnly, UpdateSubmodules: true));
+        Assert.Equal(PullOutcome.Completed, pulled.Outcome);
+        Assert.Null(pulled.SubmoduleUpdateError);
+        Assert.Equal(next, Head(Path.Combine(clone, ModulePath)));
+
+        await File.WriteAllTextAsync(Path.Combine(clone, ModulePath, "private.txt"), "keep");
+        AppendChildCommit(source, "second advance");
+        RunGit(parent, "submodule", "update", "--remote", "--checkout", "--", ModulePath);
+        RunGit(parent, "commit", "-am", "Advance again");
+        var partial = await sync.PullAsync(repository, new PullOptions(PullStrategy.FastForwardOnly, UpdateSubmodules: true));
+        Assert.Equal(PullOutcome.Completed, partial.Outcome);
+        Assert.NotNull(partial.SubmoduleUpdateError);
+        Assert.Equal(Head(parent), Head(clone));
+        Assert.Equal(next, Head(Path.Combine(clone, ModulePath)));
+        Assert.Equal("keep", await File.ReadAllTextAsync(Path.Combine(clone, ModulePath, "private.txt")));
+    }
+
+    [Fact]
+    public async Task PushCheckRejectsUnpublishedGitlinkAndOnDemandPublishesIt()
+    {
+        var source = Init("push-child-source");
+        var childRemote = Path.Combine(_root, "push-child-remote");
+        RunGit(_root, "clone", "--bare", source, childRemote);
+        var parent = Init("push-parent");
+        var repository = await OpenAsync(parent);
+        await Service().AddAsync(repository, childRemote, ModulePath, "main");
+        RunGit(parent, "commit", "-am", "Add module");
+        var parentRemote = Path.Combine(_root, "push-parent-remote");
+        RunGit(_root, "clone", "--bare", parent, parentRemote);
+        RunGit(parent, "remote", "add", "origin", parentRemote);
+        RunGit(parent, "push", "-u", "origin", "main");
+
+        var previousParent = Head(parentRemote);
+        var previousChild = Head(childRemote);
+        var commit = AppendChildCommit(Path.Combine(parent, ModulePath), "unpublished commit");
+        RunGit(parent, "commit", "-am", "Record unpublished commit");
+        var sync = GitTestServices.CreateRepositorySyncService();
+        await Assert.ThrowsAsync<CSharpGit.Application.Exceptions.PushRejectedException>(() =>
+            sync.PushAsync(repository, new PushOptions(Submodules: SubmodulePushPolicy.Check)));
+        Assert.Equal(previousParent, Head(parentRemote));
+        Assert.Equal(previousChild, Head(childRemote));
+
+        await sync.PushAsync(repository, new PushOptions(Submodules: SubmodulePushPolicy.OnDemand));
+        Assert.Equal(Head(parent), Head(parentRemote));
+        Assert.Equal(commit, Head(childRemote));
+    }
+
+    [Fact]
+    public async Task RemoteUpdateKeepsNestedDependencyAtRecordedCommit()
+    {
+        var nestedSource = Init("nested-source");
+        var childSource = Init("nested-child");
+        RunGit(childSource, "submodule", "add", "--", nestedSource, "nested");
+        RunGit(childSource, "commit", "-am", "Add nested");
+        var parent = Init("nested-parent");
+        var repository = await OpenAsync(parent);
+        var service = Service();
+        await service.AddAsync(repository, childSource, ModulePath);
+        RunGit(parent, "commit", "-am", "Add child");
+        await service.UpdateAllAsync(repository);
+
+        var recordedNested = AppendChildCommit(nestedSource, "recorded");
+        RunGit(childSource, "submodule", "update", "--remote", "--checkout", "--", "nested");
+        RunGit(childSource, "commit", "-am", "Record nested update");
+        var latestNested = AppendChildCommit(nestedSource, "not recorded");
+        await service.UpdateFromRemoteAsync(repository, ModulePath);
+
+        var child = Path.Combine(parent, ModulePath);
+        Assert.Equal(Head(childSource), Head(child));
+        Assert.Equal(recordedNested, Head(Path.Combine(child, "nested")));
+        Assert.NotEqual(latestNested, Head(Path.Combine(child, "nested")));
+    }
+
+    [Fact]
     public async Task AddConfigureRemoteUpdateAndRemove()
     {
         var source = Init("lifecycle-source");

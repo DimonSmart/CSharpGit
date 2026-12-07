@@ -253,7 +253,8 @@ internal sealed class SubmoduleWorkflowController(
         {
             $"Path: {path}",
             $"URL from .gitmodules: {info?.Url ?? "unavailable"}",
-            $"Local URL: {info?.LocalUrl ?? "—"}",
+            info?.LocalUrl is { } localUrl && !string.Equals(localUrl, info.Url, StringComparison.Ordinal)
+                ? $"Local URL: {localUrl}" : null,
             $"Tracking branch: {info?.TrackingBranch ?? "Git default"}",
             historical is null ? null : $"Historical snapshot commit: {historical}",
             $"Parent HEAD commit: {info?.ParentHeadCommit ?? "not present"}",
