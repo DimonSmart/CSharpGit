@@ -1,3 +1,4 @@
+using CSharpGit.Application.Abstractions;
 using CSharpGit.Domain;
 
 namespace CSharpGit.Presentation.ViewModels;
@@ -22,6 +23,7 @@ internal static class RepositoryTreeDescriptorBuilder
     public const string BranchesRootKey = "group:branches";
     public const string RemotesRootKey = "group:remotes";
     public const string TagsRootKey = "group:tags";
+    public const string SubmodulesRootKey = "group:submodules";
     public const string StashesRootKey = "group:stashes";
 
     public static IReadOnlyList<RepositoryTreeDescriptor> Build(
@@ -30,7 +32,8 @@ internal static class RepositoryTreeDescriptorBuilder
         IReadOnlyList<GitRemote> remotes,
         IReadOnlyList<GitTag> tags,
         IReadOnlyList<GitStash> stashes,
-        IReadOnlyList<WorktreeInfo> worktrees)
+        IReadOnlyList<WorktreeInfo> worktrees,
+        IReadOnlyList<SubmoduleInfo>? submodules = null)
     {
         var worktreesByBranch = worktrees
             .Where(worktree => !string.IsNullOrWhiteSpace(worktree.Branch))
@@ -70,8 +73,32 @@ internal static class RepositoryTreeDescriptorBuilder
                     RepositoryTreeNodeKind.Stash,
                     $"{stash.Name}: {stash.Message}",
                     stash.Commit,
-                    stash)).ToArray())
+                    stash)).ToArray()),
+            .. (submodules is null ? Array.Empty<RepositoryTreeDescriptor>() : [BuildSubmodulesRoot(submodules)])
         ];
+    }
+
+    public static RepositoryTreeDescriptor BuildSubmodulesRoot(IReadOnlyList<SubmoduleInfo> modules) =>
+        new(SubmodulesRootKey, RepositoryTreeNodeKind.Group, "Submodules",
+            ChildNodes: BuildSubmoduleChildren(modules, ""));
+
+    private static IReadOnlyList<RepositoryTreeDescriptor> BuildSubmoduleChildren(
+        IReadOnlyList<SubmoduleInfo> modules, string prefix)
+    {
+        var result = new List<RepositoryTreeDescriptor>();
+        foreach (var group in modules.GroupBy(info => info.Path[prefix.Length..].Split('/')[0], StringComparer.Ordinal)
+                     .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            var path = prefix + group.Key;
+            foreach (var info in group.Where(info => info.Path == path))
+                result.Add(new("submodule:" + info.Path, RepositoryTreeNodeKind.Submodule, group.Key,
+                    info.Path, info));
+            var descendants = group.Where(info => info.Path != path).ToArray();
+            if (descendants.Length > 0)
+                result.Add(new("submodule-folder:" + path, RepositoryTreeNodeKind.SubmoduleFolder, group.Key,
+                    ChildNodes: BuildSubmoduleChildren(descendants, path + "/")));
+        }
+        return result;
     }
 
     public static RepositoryTreeDescriptor BuildWorktreesRoot(IReadOnlyList<WorktreeInfo> worktrees) =>

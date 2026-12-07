@@ -9,5 +9,7 @@ public enum RepositoryTreeNodeKind
     RemoteBranch,
     Tag,
     Stash,
-    Worktree
+    Worktree,
+    Submodule,
+    SubmoduleFolder
 }
