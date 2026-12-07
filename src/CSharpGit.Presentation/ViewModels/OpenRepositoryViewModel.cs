@@ -698,7 +698,9 @@ public sealed partial class OpenRepositoryViewModel : INotifyPropertyChanged, ID
                             state.IsDetached
                                 ? $"Detached HEAD: {shortHead}"
                                 : $"Current branch: {state.HeadReference}");
+                        var submodulesChanged = !Submodules.SequenceEqual(submodules);
                         Submodules = submodules;
+                        if (submodulesChanged) Notify(nameof(Submodules));
                         WorkingTree.ApplyRepositoryState(repository, state.Changes);
                         Branches.ApplyRepositoryState(state.Refs.LocalBranches, state.Refs.RemoteBranches);
                         RepositorySync.ApplyRepositoryState(state.Refs.Remotes);

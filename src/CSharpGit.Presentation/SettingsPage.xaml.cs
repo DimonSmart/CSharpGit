@@ -444,6 +444,23 @@ public sealed partial class SettingsPage : Page
         }
     }
 
+    private async void UpdateSubmodulesAfterPullToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!_selectionReady || _viewModel.IsSynchronizingFromSettings) return;
+        SettingsMessage.IsOpen = false;
+        try { await _viewModel.ApplyUpdateSubmodulesAfterPullAsync(UpdateSubmodulesAfterPullToggle.IsOn); }
+        catch (Exception exception) { ShowSettingsError(exception); }
+    }
+
+    private async void SubmodulePushPolicyComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_selectionReady || _viewModel.IsSynchronizingFromSettings
+            || SubmodulePushPolicyComboBox.SelectedItem is not SubmodulePushPolicyOption option) return;
+        SettingsMessage.IsOpen = false;
+        try { await _viewModel.ApplySubmodulePushPolicyAsync(option); }
+        catch (Exception exception) { ShowSettingsError(exception); }
+    }
+
     private async void ForcePullAutoStashToggle_Toggled(object sender, RoutedEventArgs e)
     {
         if (!_selectionReady || _viewModel.IsSynchronizingFromSettings) return;

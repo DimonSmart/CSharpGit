@@ -9,7 +9,7 @@ public enum PullStrategy
     FastForwardOnly = 3
 }
 
-public sealed record PullOptions(PullStrategy Strategy, bool ForceAutoStash = false);
+public sealed record PullOptions(PullStrategy Strategy, bool ForceAutoStash = false, bool UpdateSubmodules = false);
 
 public enum PullOutcome
 {
@@ -33,14 +33,18 @@ public sealed record PullResult(
     PullCompletionKind Completion,
     RepositoryOperation ActiveOperation,
     bool HasUnmergedPaths,
-    string Message);
+    string Message,
+    string? SubmoduleUpdateError = null);
 
-public sealed record PushOptions(bool AutoSetupRemote = false);
+public enum SubmodulePushPolicy { Default, Check, OnDemand }
+
+public sealed record PushOptions(bool AutoSetupRemote = false, SubmodulePushPolicy Submodules = SubmodulePushPolicy.Default);
 
 public sealed record PublishBranchRequest(
     string Remote,
     string RemoteBranch,
-    bool SetUpstream);
+    bool SetUpstream,
+    SubmodulePushPolicy Submodules = SubmodulePushPolicy.Default);
 
 public sealed record PublishBranchPreparation(
     string LocalBranch,

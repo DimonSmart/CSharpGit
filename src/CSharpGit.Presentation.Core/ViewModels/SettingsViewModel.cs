@@ -31,6 +31,7 @@ public sealed record HistoryRenderingModeOption(
     string Description);
 
 public sealed record PullStrategyOption(PullStrategy Strategy, string Label);
+public sealed record SubmodulePushPolicyOption(SubmodulePushPolicy Policy, string Label);
 
 public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 {
@@ -47,6 +48,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     private bool _autoSetupRemoteOnPush;
     private PullStrategyOption _selectedPullStrategy;
     private bool _forcePullAutoStash;
+    private bool _updateSubmodulesAfterPull;
+    private SubmodulePushPolicyOption _selectedSubmodulePushPolicy;
     private bool _showAuthorAvatars;
     private bool _onlineAvatarLookupEnabled;
     private bool _historyPerformanceDiagnosticsEnabled;
@@ -121,6 +124,14 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             new(PullStrategy.Rebase, "Rebase")
         ];
 
+        SubmodulePushPolicies =
+        [
+            new(SubmodulePushPolicy.Default, "Default (Git configuration)"),
+            new(SubmodulePushPolicy.Check, "Check"),
+            new(SubmodulePushPolicy.OnDemand, "On demand (may push multiple repositories)")
+        ];
+        _updateSubmodulesAfterPull = _settings.UpdateSubmodulesAfterPull;
+        _selectedSubmodulePushPolicy = FindSubmodulePushPolicy(_settings.SubmodulePushPolicy);
         _selectedPullStrategy = FindPullStrategy(_settings.DefaultPullStrategy);
         _forcePullAutoStash = _settings.ForcePullAutoStash;
         _selectedThemeMode = FindThemeMode(_settings.ThemeMode);
@@ -249,6 +260,46 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             _selectedPullStrategy = value;
             Notify();
         }
+    }
+
+    public IReadOnlyList<SubmodulePushPolicyOption> SubmodulePushPolicies { get; }
+    private SubmodulePushPolicyOption FindSubmodulePushPolicy(SubmodulePushPolicy policy) =>
+        SubmodulePushPolicies.FirstOrDefault(option => option.Policy == policy) ?? SubmodulePushPolicies[0];
+
+    public SubmodulePushPolicyOption SelectedSubmodulePushPolicy
+    {
+        get => _selectedSubmodulePushPolicy;
+        set
+        {
+            if (Equals(_selectedSubmodulePushPolicy, value)) return;
+            _selectedSubmodulePushPolicy = value;
+            Notify();
+        }
+    }
+
+    public bool UpdateSubmodulesAfterPull
+    {
+        get => _updateSubmodulesAfterPull;
+        set
+        {
+            if (_updateSubmodulesAfterPull == value) return;
+            _updateSubmodulesAfterPull = value;
+            Notify();
+        }
+    }
+
+    public async Task ApplyUpdateSubmodulesAfterPullAsync(bool value, CancellationToken cancellationToken = default)
+    {
+        UpdateSubmodulesAfterPull = value;
+        try { await _settings.SetUpdateSubmodulesAfterPullAsync(value, cancellationToken); }
+        catch { await SyncFromSettingsAfterFailureAsync(); throw; }
+    }
+
+    public async Task ApplySubmodulePushPolicyAsync(SubmodulePushPolicyOption option, CancellationToken cancellationToken = default)
+    {
+        SelectedSubmodulePushPolicy = option;
+        try { await _settings.SetSubmodulePushPolicyAsync(option.Policy, cancellationToken); }
+        catch { await SyncFromSettingsAfterFailureAsync(); throw; }
     }
 
     public bool ForcePullAutoStash
@@ -618,6 +669,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             AutoSetupRemoteOnPush = _settings.AutoSetupRemoteOnPush;
             SelectedPullStrategy = FindPullStrategy(_settings.DefaultPullStrategy);
             ForcePullAutoStash = _settings.ForcePullAutoStash;
+            UpdateSubmodulesAfterPull = _settings.UpdateSubmodulesAfterPull;
+            SelectedSubmodulePushPolicy = FindSubmodulePushPolicy(_settings.SubmodulePushPolicy);
             ShowAuthorAvatars = _settings.ShowAuthorAvatars;
             OnlineAvatarLookupEnabled = _settings.OnlineAvatarLookupEnabled;
             HistoryPerformanceDiagnosticsEnabled = _settings.HistoryPerformanceDiagnosticsEnabled;

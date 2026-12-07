@@ -61,6 +61,9 @@ public sealed partial class JsonAppSettingsService : IAppSettingsService
 
     public PushToolbarAction DefaultPushAction => Volatile.Read(ref _state).DefaultPushAction;
 
+    public bool UpdateSubmodulesAfterPull => Volatile.Read(ref _state).UpdateSubmodulesAfterPull;
+    public SubmodulePushPolicy SubmodulePushPolicy => Volatile.Read(ref _state).SubmodulePushPolicy;
+
     public bool ForcePullAutoStash => Volatile.Read(ref _state).ForcePullAutoStash;
 
     public bool ShowAuthorAvatars => Volatile.Read(ref _state).ShowAuthorAvatars;
@@ -206,6 +209,15 @@ public sealed partial class JsonAppSettingsService : IAppSettingsService
                 ? current
                 : current with { DefaultPushAction = action },
             cancellationToken);
+    }
+
+    public Task SetUpdateSubmodulesAfterPullAsync(bool value, CancellationToken cancellationToken = default) =>
+        UpdateAsync(current => current.UpdateSubmodulesAfterPull == value ? current : current with { UpdateSubmodulesAfterPull = value }, cancellationToken);
+
+    public Task SetSubmodulePushPolicyAsync(SubmodulePushPolicy value, CancellationToken cancellationToken = default)
+    {
+        if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value));
+        return UpdateAsync(current => current.SubmodulePushPolicy == value ? current : current with { SubmodulePushPolicy = value }, cancellationToken);
     }
 
     public Task SetForcePullAutoStashAsync(
@@ -633,6 +645,8 @@ public sealed partial class JsonAppSettingsService : IAppSettingsService
                 document.DefaultPullStrategy,
                 document.DefaultPushAction,
                 document.ForcePullAutoStash,
+                document.UpdateSubmodulesAfterPull,
+                Enum.IsDefined(document.SubmodulePushPolicy) ? document.SubmodulePushPolicy : SubmodulePushPolicy.Default,
                 document.ShowAuthorAvatars ?? true,
                 document.OnlineAvatarLookupEnabled ?? true,
                 document.HistoryPerformanceDiagnosticsEnabled,
@@ -675,6 +689,8 @@ public sealed partial class JsonAppSettingsService : IAppSettingsService
             DefaultPullStrategy = state.DefaultPullStrategy,
             DefaultPushAction = state.DefaultPushAction,
             ForcePullAutoStash = state.ForcePullAutoStash,
+            UpdateSubmodulesAfterPull = state.UpdateSubmodulesAfterPull,
+            SubmodulePushPolicy = state.SubmodulePushPolicy,
             ShowAuthorAvatars = state.ShowAuthorAvatars,
             OnlineAvatarLookupEnabled = state.OnlineAvatarLookupEnabled,
             HistoryPerformanceDiagnosticsEnabled = state.HistoryPerformanceDiagnosticsEnabled,
@@ -703,6 +719,8 @@ public sealed partial class JsonAppSettingsService : IAppSettingsService
         PullStrategy DefaultPullStrategy,
         PushToolbarAction DefaultPushAction,
         bool ForcePullAutoStash,
+        bool UpdateSubmodulesAfterPull,
+        SubmodulePushPolicy SubmodulePushPolicy,
         bool ShowAuthorAvatars,
         bool OnlineAvatarLookupEnabled,
         bool HistoryPerformanceDiagnosticsEnabled,
@@ -726,6 +744,8 @@ public sealed partial class JsonAppSettingsService : IAppSettingsService
             PullStrategy.FastForwardOnly,
             PushToolbarAction.Push,
             false,
+            false,
+            SubmodulePushPolicy.Default,
             true,
             true,
             false,
@@ -751,6 +771,8 @@ public sealed partial class JsonAppSettingsService : IAppSettingsService
         public PullStrategy DefaultPullStrategy { get; init; } = PullStrategy.FastForwardOnly;
         public PushToolbarAction DefaultPushAction { get; init; } = PushToolbarAction.Push;
         public bool ForcePullAutoStash { get; init; }
+        public bool UpdateSubmodulesAfterPull { get; init; }
+        public SubmodulePushPolicy SubmodulePushPolicy { get; init; }
         public bool? ShowAuthorAvatars { get; init; }
         public bool? OnlineAvatarLookupEnabled { get; init; }
         public bool HistoryPerformanceDiagnosticsEnabled { get; init; }

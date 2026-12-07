@@ -128,7 +128,7 @@ internal sealed partial class GitRepositorySyncService : IRepositorySyncService
         var before = (await _runner.RunOptionalAsync(
             repository.WorkingDirectory, cancellationToken, "rev-parse", "--verify", "HEAD")).Trim();
 
-        var arguments = new List<string> { "pull", "--prune" };
+        var arguments = new List<string> { "pull", "--prune", "--no-recurse-submodules" };
         switch (options.Strategy)
         {
             case PullStrategy.Merge:
@@ -214,9 +214,26 @@ internal sealed partial class GitRepositorySyncService : IRepositorySyncService
             repository.WorkingDirectory, cancellationToken, "rev-parse", "--verify", "HEAD")).Trim();
         var completion = await ClassifyPullCompletionAsync(
             repository, options.Strategy, before, after, cancellationToken);
+        string? submoduleError = null;
+        if (options.UpdateSubmodules)
+        {
+            try
+            {
+                await new GitSubmoduleService(_runner).UpdateAllAsync(repository, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                submoduleError = "Submodule update cancelled.";
+            }
+            catch (Exception exception)
+            {
+                submoduleError = exception.Message;
+            }
+        }
+
         return new PullResult(
             PullOutcome.Completed, completion, RepositoryOperation.None, false,
-            string.IsNullOrWhiteSpace(diagnostic) ? "Git pull completed." : diagnostic);
+            string.IsNullOrWhiteSpace(diagnostic) ? "Git pull completed." : diagnostic, submoduleError);
     }
 
     private async Task<bool> HasDivergedAsync(
@@ -305,20 +322,12 @@ internal sealed partial class GitRepositorySyncService : IRepositorySyncService
     {
         ArgumentNullException.ThrowIfNull(repository);
 
-        return _pushExecutor.RunAsync(
-            repository,
-            cancellationToken,
-            options?.AutoSetupRemote == true
-                ? [
-                    "-c",
-                    "push.autoSetupRemote=true",
-                    "push",
-                    "--porcelain"
-                ]
-                : [
-                    "push",
-                    "--porcelain"
-                ]);
+        var arguments = new List<string>();
+        if (options?.AutoSetupRemote == true)
+            arguments.AddRange(["-c", "push.autoSetupRemote=true"]);
+        arguments.AddRange(["push", "--porcelain"]);
+        AddSubmodulePushOption(arguments, options?.Submodules ?? SubmodulePushPolicy.Default);
+        return _pushExecutor.RunAsync(repository, cancellationToken, arguments.ToArray());
     }
 
     public async Task<PublishBranchPreparation> PreparePublishBranchAsync(
@@ -363,23 +372,22 @@ internal sealed partial class GitRepositorySyncService : IRepositorySyncService
         await EnsureRemoteExistsAsync(repository, remote, cancellationToken);
 
         var refspec = $"refs/heads/{localBranch}:refs/heads/{remoteBranch}";
-        await _pushExecutor.RunAsync(
-            repository,
-            cancellationToken,
-            request.SetUpstream
-                ? [
-                    "push",
-                    "--porcelain",
-                    "--set-upstream",
-                    remote,
-                    refspec
-                ]
-                : [
-                    "push",
-                    "--porcelain",
-                    remote,
-                    refspec
-                ]);
+        var arguments = new List<string> { "push", "--porcelain" };
+        AddSubmodulePushOption(arguments, request.Submodules);
+        if (request.SetUpstream) arguments.Add("--set-upstream");
+        arguments.AddRange([remote, refspec]);
+        await _pushExecutor.RunAsync(repository, cancellationToken, arguments.ToArray());
+    }
+
+    private static void AddSubmodulePushOption(List<string> arguments, SubmodulePushPolicy policy)
+    {
+        switch (policy)
+        {
+            case SubmodulePushPolicy.Default: break;
+            case SubmodulePushPolicy.Check: arguments.Add("--recurse-submodules=check"); break;
+            case SubmodulePushPolicy.OnDemand: arguments.Add("--recurse-submodules=on-demand"); break;
+            default: throw new ArgumentOutOfRangeException(nameof(policy));
+        }
     }
 
     private async Task<IReadOnlyList<string>> ReadRemoteNamesAsync(
