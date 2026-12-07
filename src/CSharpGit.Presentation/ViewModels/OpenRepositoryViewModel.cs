@@ -184,6 +184,8 @@ public sealed partial class OpenRepositoryViewModel : INotifyPropertyChanged, ID
     public BranchesViewModel Branches { get; }
     public RepositorySyncViewModel RepositorySync { get; }
     public TagsViewModel Tags { get; }
+    internal ISubmoduleService? SubmoduleService { get; set; }
+    public IReadOnlyList<SubmoduleInfo> Submodules { get; private set; } = [];
     public Repository? Repository
     {
         get => _repository;
@@ -197,6 +199,7 @@ public sealed partial class OpenRepositoryViewModel : INotifyPropertyChanged, ID
                 : new RepositorySessionLifetime(Interlocked.Increment(ref _repositoryGeneration));
             _repositoryRefreshFlight = _repositoryLifetime is null ? null : new RepositoryRefreshFlight();
             SetHeadPresentationState(null, null, false, string.Empty);
+            Submodules = [];
             _repository = value;
             History.OnRepositoryChanged(value);
             WorkingTree.OnRepositoryChanged(value);
@@ -666,6 +669,16 @@ public sealed partial class OpenRepositoryViewModel : INotifyPropertyChanged, ID
                 {
                     var read = await _stateService.ReadWithWorkingTreeStatusAsync(
                         repository, passLocalOnly, sessionToken);
+                    IReadOnlyList<SubmoduleInfo> submodules = [];
+                    if (SubmoduleService is { } service)
+                    {
+                        try { submodules = await service.ReadAsync(repository, read.State.Changes, sessionToken); }
+                        catch (Exception exception) when (exception is not OperationCanceledException)
+                        {
+                            _logger.LogWarning(exception, "Could not read submodule state");
+                            // Keep repository refresh usable even for damaged submodule metadata.
+                        }
+                    }
                     sessionToken.ThrowIfCancellationRequested();
 
                     // One dispatcher continuation, no await between related fields
@@ -685,6 +698,9 @@ public sealed partial class OpenRepositoryViewModel : INotifyPropertyChanged, ID
                             state.IsDetached
                                 ? $"Detached HEAD: {shortHead}"
                                 : $"Current branch: {state.HeadReference}");
+                        var submodulesChanged = !Submodules.SequenceEqual(submodules);
+                        Submodules = submodules;
+                        if (submodulesChanged) Notify(nameof(Submodules));
                         WorkingTree.ApplyRepositoryState(repository, state.Changes);
                         Branches.ApplyRepositoryState(state.Refs.LocalBranches, state.Refs.RemoteBranches);
                         RepositorySync.ApplyRepositoryState(state.Refs.Remotes);

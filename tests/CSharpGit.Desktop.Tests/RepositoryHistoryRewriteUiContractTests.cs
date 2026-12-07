@@ -65,7 +65,7 @@ public sealed class RepositoryHistoryRewriteUiContractTests
         Assert.Contains("_showFileMenu(source, entry)", history, StringComparison.Ordinal);
         Assert.Contains("OpenSelectedSubmoduleAsync(entry)", files, StringComparison.Ordinal);
         Assert.Contains("Initialize submodule", submodules, StringComparison.Ordinal);
-        Assert.Contains("Update All Submodules", submodules, StringComparison.Ordinal);
+        Assert.Contains("Update All to Recorded Commits", submodules, StringComparison.Ordinal);
         Assert.Contains("Content = \"Initialize submodules\"", clone, StringComparison.Ordinal);
         Assert.Contains("initializeSubmodulesBox.IsEnabled = !busy", clone, StringComparison.Ordinal);
         Assert.Contains("_cloneRepositoryViewModel.InitializeSubmodules = true", clone, StringComparison.Ordinal);

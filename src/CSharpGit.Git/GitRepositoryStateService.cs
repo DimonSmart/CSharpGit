@@ -69,7 +69,8 @@ internal sealed class GitRepositoryStateService : IRepositoryStateService
             "--porcelain=v2",
             "-z",
             "--branch",
-            "--untracked-files=all");
+            "--untracked-files=all",
+            "--ignore-submodules=none");
         var status = ParseStatusV2(statusOutput);
 
         var configurationOutput = await RunReadAsync(

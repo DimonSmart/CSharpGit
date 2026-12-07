@@ -348,6 +348,8 @@ public sealed class SettingsViewModelTests
         public PullStrategy DefaultPullStrategy { get; set; } = PullStrategy.FastForwardOnly;
         public PushToolbarAction DefaultPushAction { get; set; } = PushToolbarAction.Push;
         public bool ForcePullAutoStash { get; set; }
+        public bool UpdateSubmodulesAfterPull { get; set; }
+        public SubmodulePushPolicy SubmodulePushPolicy { get; set; }
         public bool ShowAuthorAvatars { get; set; } = true;
         public bool OnlineAvatarLookupEnabled { get; set; } = true;
         public bool HistoryPerformanceDiagnosticsEnabled { get; set; }
@@ -480,6 +482,22 @@ public sealed class SettingsViewModelTests
             ThrowIfWriteFails(cancellationToken);
             if (DefaultPushAction == action) return Task.CompletedTask;
             DefaultPushAction = action;
+            _changed?.Invoke(this, EventArgs.Empty);
+            return Task.CompletedTask;
+        }
+
+        public Task SetUpdateSubmodulesAfterPullAsync(bool value, CancellationToken cancellationToken = default)
+        {
+            ThrowIfWriteFails(cancellationToken);
+            UpdateSubmodulesAfterPull = value;
+            _changed?.Invoke(this, EventArgs.Empty);
+            return Task.CompletedTask;
+        }
+
+        public Task SetSubmodulePushPolicyAsync(SubmodulePushPolicy value, CancellationToken cancellationToken = default)
+        {
+            ThrowIfWriteFails(cancellationToken);
+            SubmodulePushPolicy = value;
             _changed?.Invoke(this, EventArgs.Empty);
             return Task.CompletedTask;
         }

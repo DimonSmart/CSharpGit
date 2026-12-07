@@ -1,3 +1,4 @@
+using CSharpGit.Application.Abstractions;
 using System.ComponentModel;
 using System.Windows.Input;
 using CSharpGit.Application;
@@ -20,6 +21,7 @@ internal sealed class RepositoryReferenceMenuController(
     TagWorkflowController tags,
     StashDialogController stashes,
     CommitActionController commitActions,
+    SubmoduleWorkflowController submodules,
     Func<string, string, Task> showReferenceHistory,
     Func<string, Task> copyText,
     Func<ICommand, Task> executeCommand,
@@ -44,6 +46,9 @@ internal sealed class RepositoryReferenceMenuController(
     private readonly Func<bool> _isShuttingDown = isShuttingDown;
     private readonly Action<Func<Task>, string> _runUiOperation = runUiOperation;
 
+    internal void OpenSubmodule(SubmoduleInfo info) =>
+        _runUiOperation(() => submodules.OpenCurrentAsync(info), "Open submodule");
+
     internal void Show(object sender, RightTappedRoutedEventArgs args)
     {
         var source = args.OriginalSource as FrameworkElement;
@@ -53,6 +58,12 @@ internal sealed class RepositoryReferenceMenuController(
         var flyout = new MenuFlyout();
         switch (node.Kind)
         {
+            case RepositoryTreeNodeKind.Submodule when node.Value is SubmoduleInfo module:
+                submodules.PopulateCurrentMenu(flyout, module);
+                break;
+            case RepositoryTreeNodeKind.Group when node.Key == RepositoryTreeDescriptorBuilder.SubmodulesRootKey:
+                submodules.PopulateGroupMenu(flyout);
+                break;
             case RepositoryTreeNodeKind.LocalBranch when node.Value is GitBranch branch:
                 PopulateLocalBranch(flyout, branch);
                 break;

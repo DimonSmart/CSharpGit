@@ -1,3 +1,4 @@
+using CSharpGit.Application.Abstractions;
 using System.Collections.ObjectModel;
 using CSharpGit.Domain;
 
@@ -27,7 +28,8 @@ internal sealed class RepositoryTreeSynchronizer
         IReadOnlyList<GitRemote> remotes,
         IReadOnlyList<GitTag> tags,
         IReadOnlyList<GitStash> stashes,
-        IReadOnlyList<WorktreeInfo> worktrees)
+        IReadOnlyList<WorktreeInfo> worktrees,
+        IReadOnlyList<SubmoduleInfo>? submodules = null)
     {
         var currentLocalBranch = localBranches.FirstOrDefault(branch => branch.IsCurrent)?.Name;
         var expandCurrentPath = !_hasSynchronizedRepository ||
@@ -38,7 +40,7 @@ internal sealed class RepositoryTreeSynchronizer
             remotes,
             tags,
             stashes,
-            worktrees);
+            worktrees, submodules);
 
         Reconcile(_roots, desired);
         if (expandCurrentPath && currentLocalBranch is not null)

@@ -1,3 +1,4 @@
+using CSharpGit.Application.Abstractions;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CSharpGit.Domain;
@@ -72,13 +73,21 @@ public sealed class RepositoryTreeNode : INotifyPropertyChanged
             : Visibility.Collapsed;
     public string WorktreeStateText => Kind == RepositoryTreeNodeKind.Worktree && Value is WorktreeInfo worktree
         ? WorktreePresentation.GetStateIndicator(worktree)
-        : string.Empty;
+        : Value is SubmoduleInfo submodule ? SubmoduleIndicator(submodule) : string.Empty;
     public Visibility WorktreeStateVisibility => string.IsNullOrEmpty(WorktreeStateText)
         ? Visibility.Collapsed
         : Visibility.Visible;
     public string? ToolTipText => Kind == RepositoryTreeNodeKind.Worktree && Value is WorktreeInfo worktree
         ? WorktreePresentation.BuildToolTip(worktree)
-        : null;
+        : Value is SubmoduleInfo submodule ? $"{submodule.Path}\n{submodule.StatusText}" : null;
+    private static string SubmoduleIndicator(SubmoduleInfo info) => string.Concat(
+        info.IsConflicted ? "!" : "",
+        info.ErrorMessage is not null ? "E" : "",
+        !info.IsInitialized ? "−" : "",
+        info.HasCommitChange ? "+" : "",
+        info.ModifiedContent ? "M" : "",
+        info.UntrackedContent ? "?" : "",
+        info.IsInitialized && !info.IsConflicted && info.ErrorMessage is null && !info.HasCommitChange && !info.HasLocalChanges ? "✓" : "");
     public bool IsCurrentLocalBranch => Kind == RepositoryTreeNodeKind.LocalBranch && IsCurrent;
     public bool IsCurrentWorktree => Kind == RepositoryTreeNodeKind.Worktree && IsCurrent;
     public FontWeight NameFontWeight => IsCurrentLocalBranch || IsCurrentWorktree
@@ -97,6 +106,9 @@ public sealed class RepositoryTreeNode : INotifyPropertyChanged
         RepositoryTreeNodeKind.Group when Name == "Remotes" => "\uE8AF",
         RepositoryTreeNodeKind.Group when Name == "Tags" => "\uE8EC",
         RepositoryTreeNodeKind.Group when Name == "Stashes" => "\uE8F1",
+        RepositoryTreeNodeKind.Group when Name == "Submodules" => "\uE943",
+        RepositoryTreeNodeKind.Submodule => "\uE943",
+        RepositoryTreeNodeKind.SubmoduleFolder => "\uE8B7",
         RepositoryTreeNodeKind.Worktree => "\uE8B7",
         _ => null
     };
@@ -189,7 +201,7 @@ public sealed class RepositoryTreeNode : INotifyPropertyChanged
     }
 
     private static bool SupportsExpansionState(RepositoryTreeNodeKind kind) =>
-        kind is RepositoryTreeNodeKind.Group or RepositoryTreeNodeKind.Remote or RepositoryTreeNodeKind.BranchFolder;
+        kind is RepositoryTreeNodeKind.Group or RepositoryTreeNodeKind.Remote or RepositoryTreeNodeKind.BranchFolder or RepositoryTreeNodeKind.SubmoduleFolder;
 
     private void RefreshName() =>
         _name = Kind == RepositoryTreeNodeKind.LocalBranch && !IsCurrent && !string.IsNullOrWhiteSpace(_associatedWorktreePath)

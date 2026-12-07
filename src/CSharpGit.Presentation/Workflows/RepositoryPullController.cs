@@ -70,8 +70,13 @@ internal sealed class RepositoryPullController(
 
     private async Task ShowResultAsync(PullExecutionResult result)
     {
-        if (result.Kind is PullExecutionKind.Completed or PullExecutionKind.Unavailable)
+        if (result.Kind == PullExecutionKind.Completed)
+        {
+            if (result.GitResult?.SubmoduleUpdateError is { } error)
+                await _showError("Pull completed; submodule update incomplete", error);
             return;
+        }
+        if (result.Kind == PullExecutionKind.Unavailable) return;
 
         var title = result.Kind switch
         {

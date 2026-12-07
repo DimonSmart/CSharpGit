@@ -14,6 +14,11 @@ public interface IGitWorkflowSettings : IAppSettingsChangeSource
     PullStrategy DefaultPullStrategy { get; }
     PushToolbarAction DefaultPushAction { get; }
     bool ForcePullAutoStash { get; }
+    bool UpdateSubmodulesAfterPull { get; }
+    SubmodulePushPolicy SubmodulePushPolicy { get; }
+
+    Task SetUpdateSubmodulesAfterPullAsync(bool value, CancellationToken cancellationToken = default);
+    Task SetSubmodulePushPolicyAsync(SubmodulePushPolicy value, CancellationToken cancellationToken = default);
 
     Task SetAutoSetupRemoteOnPushAsync(bool value, CancellationToken cancellationToken = default);
     Task SetDefaultPullStrategyAsync(PullStrategy strategy, CancellationToken cancellationToken = default);

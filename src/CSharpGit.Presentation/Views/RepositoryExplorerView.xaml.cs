@@ -1,3 +1,4 @@
+using CSharpGit.Application.Abstractions;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -94,7 +95,7 @@ public sealed partial class RepositoryExplorerView : UserControl
                 _repository.RepositorySync.Remotes,
                 _repository.Tags.Items,
                 _repository.Stashes.Items,
-                _worktrees.Worktrees);
+                _worktrees.Worktrees, _repository.Submodules);
         }
         catch (InvalidOperationException exception)
         {
@@ -132,7 +133,7 @@ public sealed partial class RepositoryExplorerView : UserControl
             _repository.RepositorySync.Remotes,
             _repository.Tags.Items,
             _repository.Stashes.Items,
-            _worktrees.Worktrees);
+            _worktrees.Worktrees, _repository.Submodules);
     }
 
     private void ObserveTreeViewport() =>
@@ -178,6 +179,8 @@ public sealed partial class RepositoryExplorerView : UserControl
         if (_disposed || _repository is null || _navigator is null
             || ResolveNode(e.InvokedItem) is not { } node) return;
         Tree.SelectedItem = node;
+        if (node.Kind is RepositoryTreeNodeKind.Submodule or RepositoryTreeNodeKind.SubmoduleFolder
+            || node.Key == RepositoryTreeDescriptorBuilder.SubmodulesRootKey) return;
         var version = _navigator.Interactions.BeginInteraction();
         if (node.Kind is RepositoryTreeNodeKind.LocalBranch
             or RepositoryTreeNodeKind.RemoteBranch
@@ -192,6 +195,12 @@ public sealed partial class RepositoryExplorerView : UserControl
     {
         if (_disposed || _repository is null || _navigator is null) return;
         var node = ResolveNode((e.OriginalSource as FrameworkElement)?.DataContext);
+        if (node?.Value is SubmoduleInfo submodule)
+        {
+            e.Handled = true;
+            _referenceMenus?.OpenSubmodule(submodule);
+            return;
+        }
         if (node?.Kind != RepositoryTreeNodeKind.LocalBranch || node.Value is not GitBranch branch)
             return;
 

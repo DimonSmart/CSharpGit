@@ -28,13 +28,33 @@ public sealed class SettingsFacetContractsTests
             new[] { "CommitTimeDisplayMode", "HistoryRenderingMode", "OnlineAvatarLookupEnabled", "ShowAuthorAvatars", "ShowReflog", "ThemeMode" },
             typeof(IAppearanceSettings).GetProperties().Select(property => property.Name).OrderBy(name => name).ToArray());
         Assert.Equal(
-            new[] { "AutoSetupRemoteOnPush", "DefaultPullStrategy", "DefaultPushAction", "ForcePullAutoStash" },
+            new[] { "AutoSetupRemoteOnPush", "DefaultPullStrategy", "DefaultPushAction", "ForcePullAutoStash", "SubmodulePushPolicy", "UpdateSubmodulesAfterPull" },
             typeof(IGitWorkflowSettings).GetProperties().Select(property => property.Name).OrderBy(name => name).ToArray());
         Assert.Equal(
             new[] { "AutoCloseSuccessfulGitCommandFeedback", "GitConsoleAutoOpenMode", "HistoryPerformanceDiagnosticsEnabled", "LoggingEnabled", "LogLevel", "ShowGitCommandProgressDialog", "SuccessfulGitCommandFeedbackDurationSeconds" },
             typeof(IDiagnosticsSettings).GetProperties().Select(property => property.Name).OrderBy(name => name).ToArray());
         Assert.Equal(5, typeof(IRepositoryLauncherSettings).GetProperties().Length);
         Assert.DoesNotContain(typeof(IGitWorkflowSettings).GetMethods(), method => method.Name.Contains("Reflog", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task SubmoduleSynchronizationPreferencesRoundTripThroughSettings()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "CSharpGitSubmoduleSettings", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var path = Path.Combine(directory, "settings.json");
+            var settings = new JsonAppSettingsService(path);
+            Assert.False(settings.UpdateSubmodulesAfterPull);
+            Assert.Equal(SubmodulePushPolicy.Default, settings.SubmodulePushPolicy);
+            await settings.SetUpdateSubmodulesAfterPullAsync(true);
+            await settings.SetSubmodulePushPolicyAsync(SubmodulePushPolicy.OnDemand);
+            var restored = new JsonAppSettingsService(path);
+            Assert.True(restored.UpdateSubmodulesAfterPull);
+            Assert.Equal(SubmodulePushPolicy.OnDemand, restored.SubmodulePushPolicy);
+        }
+        finally { Directory.Delete(directory, recursive: true); }
     }
 
     [Fact]

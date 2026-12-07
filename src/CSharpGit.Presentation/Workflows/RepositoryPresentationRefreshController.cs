@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Collections.Specialized;
 using CSharpGit.Presentation.ViewModels;
 using Microsoft.UI.Dispatching;
@@ -29,6 +30,7 @@ internal sealed class RepositoryPresentationRefreshController(
     {
         if (_subscribed) return;
         _subscribed = true;
+        _viewModel.PropertyChanged += RepositoryPropertyChanged;
         _viewModel.WorkingTree.Changes.CollectionChanged += RepositoryPresentationChanges_CollectionChanged;
         _viewModel.Branches.LocalBranches.CollectionChanged += RepositoryPresentationLocalBranches_CollectionChanged;
         _viewModel.Branches.RemoteBranches.CollectionChanged += RepositoryPresentationRemoteBranches_CollectionChanged;
@@ -41,6 +43,7 @@ internal sealed class RepositoryPresentationRefreshController(
     {
         if (!_subscribed) return;
         _subscribed = false;
+        _viewModel.PropertyChanged -= RepositoryPropertyChanged;
         _viewModel.WorkingTree.Changes.CollectionChanged -= RepositoryPresentationChanges_CollectionChanged;
         _viewModel.Branches.LocalBranches.CollectionChanged -= RepositoryPresentationLocalBranches_CollectionChanged;
         _viewModel.Branches.RemoteBranches.CollectionChanged -= RepositoryPresentationRemoteBranches_CollectionChanged;
@@ -48,6 +51,11 @@ internal sealed class RepositoryPresentationRefreshController(
         _viewModel.Tags.Items.CollectionChanged -= RepositoryPresentationTags_CollectionChanged;
         _viewModel.Stashes.Items.CollectionChanged -= RepositoryPresentationStashes_CollectionChanged;
         ClearRepositoryPresentationRefreshQueue();
+    }
+
+    private void RepositoryPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(OpenRepositoryViewModel.Submodules)) Queue();
     }
 
     private void RepositoryPresentationChanges_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) =>

@@ -21,7 +21,7 @@ internal sealed class GitWorkingTreeStatusReader(GitRepositoryCommandRunner runn
             GitCommandKind.Internal,
             cancellationToken,
             GitRepositoryStateService.ReadOnlyEnvironment,
-            ["status", "--porcelain=v2", "-z", "--untracked-files=all"]);
+            ["status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=none"]);
 
         if (result.ExitCode != 0)
             throw GitRepositoryCommandRunner.CreateCommandFailure(result);

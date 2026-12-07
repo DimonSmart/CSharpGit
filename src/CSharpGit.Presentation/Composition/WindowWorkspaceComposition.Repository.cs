@@ -192,6 +192,7 @@ internal sealed partial class WindowWorkspaceComposition
         _desktopShellService = desktopShellService ?? throw new ArgumentNullException(nameof(desktopShellService));
         _repositoryMaintenance = repositoryMaintenance
             ?? throw new ArgumentNullException(nameof(repositoryMaintenance));
+        _viewModel.SubmoduleService = submoduleService;
         _submodules = new Workflows.SubmoduleWorkflowController(
             submoduleService ?? throw new ArgumentNullException(nameof(submoduleService)),
             _viewModel, _repositoryFilesViewModel,
@@ -222,7 +223,7 @@ internal sealed partial class WindowWorkspaceComposition
             (operation, description) => _ui.RunPageUiOperation(operation, description));
         _referenceMenus = new Workflows.RepositoryReferenceMenuController(
             _viewModel, _worktreesViewModel, _worktrees, _branchRename, _branchDeletion,
-            _tagWorkflows, _stashDialogs, _commitActions,
+            _tagWorkflows, _stashDialogs, _commitActions, _submodules,
             _workspaceNavigation.ShowReferenceHistoryAsync, Windowing.WindowUiOperations.CopyTextAsync, _ui.ExecuteCommandAsync,
             () => XamlRoot, ShowPageDialogAsync, () => IsShuttingDown,
             (operation, description) => _ui.RunPageUiOperation(operation, description));

@@ -677,6 +677,8 @@ public sealed class RepositorySyncViewModelTests
         public PullStrategy DefaultPullStrategy { get; set; } = PullStrategy.FastForwardOnly;
         public PushToolbarAction DefaultPushAction { get; set; } = PushToolbarAction.Push;
         public bool ForcePullAutoStash { get; set; }
+        public bool UpdateSubmodulesAfterPull { get; set; }
+        public SubmodulePushPolicy SubmodulePushPolicy { get; set; }
 
         public event EventHandler? Changed;
 
@@ -699,6 +701,20 @@ public sealed class RepositorySyncViewModelTests
         public Task SetDefaultPushActionAsync(PushToolbarAction action, CancellationToken cancellationToken = default)
         {
             DefaultPushAction = action;
+            PublishChange();
+            return Task.CompletedTask;
+        }
+
+        public Task SetUpdateSubmodulesAfterPullAsync(bool value, CancellationToken cancellationToken = default)
+        {
+            UpdateSubmodulesAfterPull = value;
+            PublishChange();
+            return Task.CompletedTask;
+        }
+
+        public Task SetSubmodulePushPolicyAsync(SubmodulePushPolicy value, CancellationToken cancellationToken = default)
+        {
+            SubmodulePushPolicy = value;
             PublishChange();
             return Task.CompletedTask;
         }

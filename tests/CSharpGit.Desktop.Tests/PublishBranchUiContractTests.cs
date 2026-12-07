@@ -31,7 +31,8 @@ public sealed class PublishBranchUiContractTests
         Assert.Contains("remoteCombo.SelectedItem is GitRemote", workflow, StringComparison.Ordinal);
         Assert.Contains("PushTargetDialogResult", workflow, StringComparison.Ordinal);
 
-        Assert.Contains("PushOptions(AutoSetupRemote: true)", feature, StringComparison.Ordinal);
+        Assert.Contains("PushOptions(AutoSetupRemote: autoSetupRemote, Submodules: submodulePolicy)", feature, StringComparison.Ordinal);
+        Assert.Contains("_settings.SubmodulePushPolicy", feature, StringComparison.Ordinal);
         Assert.Contains("_settings.AutoSetupRemoteOnPush", feature, StringComparison.Ordinal);
         Assert.Contains("string.IsNullOrWhiteSpace(currentBranch.Upstream)", feature, StringComparison.Ordinal);
         Assert.Contains("PushResultKind.PushDestinationUnavailable", feature, StringComparison.Ordinal);

@@ -373,7 +373,7 @@ public sealed class RepositorySyncViewModel : INotifyPropertyChanged, IDisposabl
 
         // Snapshot both preferences before the first await. The selected one-off strategy
         // never modifies the stored default.
-        var options = new PullOptions(strategy, ForcePullAutoStash);
+        var options = new PullOptions(strategy, ForcePullAutoStash, _settings.UpdateSubmodulesAfterPull);
         PullExecutionResult? result = null;
         var lifecycleSucceeded = await context!.RunSyncMutationAsync(
             repository,
@@ -471,6 +471,7 @@ public sealed class RepositorySyncViewModel : INotifyPropertyChanged, IDisposabl
         if (autoSetupRemote && !_settings.AutoSetupRemoteOnPush)
             return new(PushExecutionKind.PublishTargetRequired);
 
+        var submodulePolicy = _settings.SubmodulePushPolicy;
         PushExecutionResult? result = null;
         var lifecycleSucceeded = await context.RunSyncMutationAsync(
             repository,
@@ -480,8 +481,8 @@ public sealed class RepositorySyncViewModel : INotifyPropertyChanged, IDisposabl
                 {
                     await _syncService.PushAsync(
                         repository,
-                        autoSetupRemote
-                            ? new PushOptions(AutoSetupRemote: true)
+                        autoSetupRemote || submodulePolicy != SubmodulePushPolicy.Default
+                            ? new PushOptions(AutoSetupRemote: autoSetupRemote, Submodules: submodulePolicy)
                             : null);
                     result = new(PushExecutionKind.Completed);
                 }
@@ -570,7 +571,7 @@ public sealed class RepositorySyncViewModel : INotifyPropertyChanged, IDisposabl
                 {
                     await _syncService.PublishBranchAsync(
                         repository,
-                        new PublishBranchRequest(remote, remoteBranch, setUpstream));
+                        new PublishBranchRequest(remote, remoteBranch, setUpstream, _settings.SubmodulePushPolicy));
                     result = new(PushExecutionKind.Completed);
                 }
                 catch (PushRejectedException exception)

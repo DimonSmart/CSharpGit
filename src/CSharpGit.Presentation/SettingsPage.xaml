@@ -123,6 +123,17 @@
                               Header="Force Git autostash"
                               IsOn="{Binding ForcePullAutoStash, Mode=TwoWay}"
                               Toggled="ForcePullAutoStashToggle_Toggled" />
+                <ToggleSwitch x:Name="UpdateSubmodulesAfterPullToggle"
+                              Header="Update submodules after pull"
+                              IsOn="{Binding UpdateSubmodulesAfterPull, Mode=TwoWay}"
+                              Toggled="UpdateSubmodulesAfterPullToggle_Toggled" />
+                <ComboBox x:Name="SubmodulePushPolicyComboBox"
+                          Header="Submodule push policy"
+                          ItemsSource="{Binding SubmodulePushPolicies}"
+                          SelectedItem="{Binding SelectedSubmodulePushPolicy, Mode=TwoWay}"
+                          DisplayMemberPath="Label"
+                          HorizontalAlignment="Left"
+                          SelectionChanged="SubmodulePushPolicyComboBox_SelectionChanged" />
                 <ToggleSwitch x:Name="AutoSetupRemoteOnPushToggle"
                               Header="Automatically set upstream on first push"
                               IsOn="{Binding AutoSetupRemoteOnPush, Mode=TwoWay}"
