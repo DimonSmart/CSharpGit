@@ -248,7 +248,7 @@ public sealed class SubmoduleIntegrationTests : IDisposable
         await service.UpdateFromRemoteAsync(repository, ModulePath);
         Assert.Equal(next, Head(Path.Combine(parent, ModulePath)));
         Assert.NotEqual(next, RunGit(parent, "rev-parse", ":" + ModulePath).Trim());
-        RunGit(parent, "add", "--", ModulePath);
+        RunGit(parent, "add", "--", ModulePath, ".gitmodules");
         RunGit(parent, "commit", "-m", "Record update");
         await service.DeinitializeAsync(repository, ModulePath);
         Assert.False(Assert.Single(await service.ReadAsync(repository)).IsInitialized);
