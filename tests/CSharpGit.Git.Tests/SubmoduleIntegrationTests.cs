@@ -176,6 +176,60 @@ public sealed class SubmoduleIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task BatchDiscoveryPreservesDistinctPathsAndCombinedStates()
+    {
+        var (parent, source) = CreatePair();
+        var repository = await OpenAsync(parent);
+        var service = Service();
+        await service.AddAsync(repository, source, "deps/second module", "main");
+        var second = Path.Combine(parent, "deps", "second module");
+        AppendChildCommit(second, "local");
+        await File.AppendAllTextAsync(Path.Combine(second, "lib.txt"), "modified");
+        await File.WriteAllTextAsync(Path.Combine(second, "untracked.txt"), "keep");
+        var modules = await service.ReadAsync(repository);
+        Assert.Equal(2, modules.Count);
+        var info = Assert.Single(modules, item => item.Path == "deps/second module");
+        Assert.True(info.HasCommitChange);
+        Assert.True(info.ModifiedContent);
+        Assert.True(info.UntrackedContent);
+        Assert.Null(info.ParentHeadCommit);
+        Assert.Equal("main", info.Branch);
+        Assert.Contains("Different commit", info.StatusText);
+        Assert.Contains("Modified", info.StatusText);
+        Assert.Contains("Untracked", info.StatusText);
+        Assert.Equal("Up to date", Assert.Single(modules, item => item.Path == ModulePath).StatusText);
+    }
+
+    [Fact]
+    public async Task RemoteBatchRetainsPartialResultsAndDoesNotAdvanceDirtyModule()
+    {
+        var (parent, source) = CreatePair();
+        var repository = await OpenAsync(parent);
+        var service = Service();
+        await service.AddAsync(repository, source, "second", "main");
+        await File.WriteAllTextAsync(Path.Combine(parent, ModulePath, "private.txt"), "keep");
+        var next = AppendChildCommit(source, "remote advance");
+        var results = await service.UpdateFromRemoteAsync(repository, new[] { ModulePath, "second" });
+        Assert.Equal(SubmoduleUpdateOutcome.Failed, results[0].Outcome);
+        Assert.Equal(SubmoduleUpdateOutcome.Updated, results[1].Outcome);
+        Assert.Equal(next, Head(Path.Combine(parent, "second")));
+        Assert.Equal("keep", await File.ReadAllTextAsync(Path.Combine(parent, ModulePath, "private.txt")));
+    }
+
+    [Fact]
+    public async Task LifecycleRefusesUnsafePathsAndDirtyRemoval()
+    {
+        var (parent, source) = CreatePair();
+        var repository = await OpenAsync(parent);
+        var service = Service();
+        await Assert.ThrowsAsync<ArgumentException>(() => service.AddAsync(repository, source, "../outside"));
+        await File.WriteAllTextAsync(Path.Combine(parent, ModulePath, "private.txt"), "keep");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.RemoveAsync(repository, ModulePath));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.DeinitializeAsync(repository, ModulePath));
+        Assert.Equal("keep", await File.ReadAllTextAsync(Path.Combine(parent, ModulePath, "private.txt")));
+    }
+
+    [Fact]
     public async Task AddConfigureRemoteUpdateAndRemove()
     {
         var source = Init("lifecycle-source");

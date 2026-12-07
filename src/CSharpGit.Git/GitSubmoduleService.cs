@@ -15,15 +15,29 @@ internal sealed class GitSubmoduleService(GitRepositoryCommandRunner runner) : I
         return ReadCoreAsync(repository.WorkingDirectory, cancellationToken);
     }
 
+    public Task<IReadOnlyList<SubmoduleInfo>> ReadAsync(Repository repository, IReadOnlyList<WorkingTreeChange> changes,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        return ReadCoreAsync(repository.WorkingDirectory, cancellationToken, changes);
+    }
+
     private async Task<IReadOnlyList<SubmoduleInfo>> ReadCoreAsync(
-        string directory, CancellationToken cancellationToken)
+        string directory, CancellationToken cancellationToken, IReadOnlyList<WorkingTreeChange>? knownChanges = null)
     {
         var index = await _runner.RunAsync(directory, cancellationToken, false,
             "ls-files", "--stage", "-z");
         var gitlinks = ParseGitlinks(index);
         if (gitlinks.Count == 0) return [];
 
-        var settings = await ReadSettingsAsync(directory, cancellationToken);
+        Dictionary<string, ModuleSettings> settings;
+        string? configurationError = null;
+        try { settings = await ReadSettingsAsync(directory, cancellationToken); }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            settings = new(StringComparer.Ordinal);
+            configurationError = exception.Message;
+        }
         var headResult = await _runner.RunForResultAsync(directory, "SubmoduleParentHead", GitCommandKind.Internal,
             cancellationToken, GitRepositoryStateService.ReadOnlyEnvironment, ["ls-tree", "-r", "-z", "HEAD"]);
         var headLinks = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -36,34 +50,40 @@ internal sealed class GitSubmoduleService(GitRepositoryCommandRunner runner) : I
                 if (fields.Length == 3 && fields[0] == "160000")
                     headLinks[record[(tab + 1)..]] = fields[2];
             }
-        var porcelain = await _runner.RunAsync(directory, cancellationToken, false,
-            "status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=none");
-        var changes = GitRepositoryStateService.ParseStatusV2(porcelain).Changes
-            .Where(change => change.IsSubmodule)
+        if (knownChanges is null)
+        {
+            var porcelain = await _runner.RunAsync(directory, cancellationToken, false,
+                GitRepositoryStateService.ReadOnlyEnvironment,
+                "status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=none");
+            knownChanges = GitRepositoryStateService.ParseStatusV2(porcelain).Changes;
+        }
+        var changes = knownChanges.Where(change => change.IsSubmodule)
             .ToDictionary(change => change.Path, StringComparer.Ordinal);
+        var statuses = await ReadBatchStatusesAsync(directory, gitlinks, cancellationToken);
         var infos = new List<SubmoduleInfo>(gitlinks.Count);
         foreach (var gitlink in gitlinks)
         {
             cancellationToken.ThrowIfCancellationRequested();
             changes.TryGetValue(gitlink.Path, out var change);
             settings.TryGetValue(gitlink.Path, out var config);
-            var result = await _runner.RunForResultAsync(
-                directory, "SubmoduleStatus", GitCommandKind.Internal,
-                cancellationToken, GitRepositoryStateService.ReadOnlyEnvironment,
-                ["submodule", "status", "--", GitPathValidator.LiteralPathspec(gitlink.Path)]);
-            var line = result.StandardOutput.TrimEnd('\r', '\n');
-            var hasStatus = result.ExitCode == 0 && line.Length >= 2
-                && (line[0] is '-' or '+' or 'U' or ' ')
-                && Uri.IsHexDigit(line[1]);
+            string? statusError = null;
+            if (!statuses.TryGetValue(gitlink.Path, out var line))
+            {
+                var result = await _runner.RunForResultAsync(
+                    directory, "SubmoduleStatus", GitCommandKind.Internal,
+                    cancellationToken, GitRepositoryStateService.ReadOnlyEnvironment,
+                    ["submodule", "status", "--", GitPathValidator.LiteralPathspec(gitlink.Path)]);
+                line = result.StandardOutput.TrimEnd('\r', '\n');
+                if (result.ExitCode != 0)
+                    statusError = string.IsNullOrWhiteSpace(result.StandardError)
+                        ? $"Git submodule status exited with code {result.ExitCode}."
+                        : result.StandardError.Trim();
+            }
+            var hasStatus = statusError is null && IsStatusLine(line, gitlink.Commit.Length);
             var initialized = hasStatus && line[0] != '-';
             var conflicted = change?.IsConflicted == true || (hasStatus && line[0] == 'U');
-            var currentCommit = initialized ? line[1..].Split(' ', 2)[0] : null;
-            var error = hasStatus ? null :
-                result.ExitCode != 0
-                    ? (string.IsNullOrWhiteSpace(result.StandardError)
-                        ? $"Git submodule status exited with code {result.ExitCode}."
-                        : result.StandardError.Trim())
-                    : "Git did not return a valid submodule status.";
+            var currentCommit = initialized && !conflicted ? line[1..].Split(' ', 2)[0] : null;
+            var error = configurationError ?? (hasStatus ? null : statusError ?? "Git did not return a valid submodule status.");
             string? branch = null;
             if (initialized && !conflicted && error is null)
             {
@@ -90,6 +110,43 @@ internal sealed class GitSubmoduleService(GitRepositoryCommandRunner runner) : I
         return infos;
     }
 
+    private static bool IsStatusLine(string line, int hashLength) =>
+        line.Length > hashLength + 1 && (line[0] is '-' or '+' or 'U' or ' ') &&
+        line[hashLength + 1] == ' ' && line.Substring(1, hashLength).All(Uri.IsHexDigit);
+
+    // Git's submodule status output has no NUL mode. Match against the index's known
+    // literal paths; use a targeted query when output is ambiguous or incomplete.
+    private async Task<Dictionary<string, string>> ReadBatchStatusesAsync(string directory,
+        IReadOnlyList<(string Path, string Commit)> gitlinks, CancellationToken token)
+    {
+        var statuses = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (gitlinks.Count <= 1 || gitlinks.Any(link => link.Path.Contains('\n') || link.Path.Contains('\r')))
+            return statuses;
+        var result = await _runner.RunForResultAsync(directory, "SubmoduleStatusBatch", GitCommandKind.Internal,
+            token, GitRepositoryStateService.ReadOnlyEnvironment, ["submodule", "status"]);
+        if (result.ExitCode != 0) return statuses;
+        var hashLength = gitlinks[0].Commit.Length;
+        var paths = gitlinks.Select(link => link.Path).ToHashSet(StringComparer.Ordinal);
+        var ambiguous = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var raw in result.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = raw.TrimEnd('\r');
+            if (!IsStatusLine(line, hashLength)) continue;
+            var tail = line[(hashLength + 2)..];
+            var matches = new List<string>();
+            if (paths.Contains(tail)) matches.Add(tail);
+            if (tail.EndsWith(')'))
+            {
+                var suffix = tail.LastIndexOf(" (", StringComparison.Ordinal);
+                if (suffix >= 0 && paths.Contains(tail[..suffix])) matches.Add(tail[..suffix]);
+            }
+            if (matches.Count == 1 && statuses.TryAdd(matches[0], line)) continue;
+            foreach (var match in matches) ambiguous.Add(match);
+        }
+        foreach (var path in ambiguous) statuses.Remove(path);
+        return statuses;
+    }
+
     public async Task InitializeAsync(
         Repository repository, string path, CancellationToken cancellationToken = default)
     {
@@ -110,7 +167,10 @@ internal sealed class GitSubmoduleService(GitRepositoryCommandRunner runner) : I
             throw new InvalidOperationException("Initialize the submodule first.");
         EnsureSafe(info);
         if (info.HasCommitChange)
+        {
             await EnsureRetainedAsync(repository.WorkingDirectory, info, cancellationToken);
+            await EnsureNoIgnoredFilesAsync(ResolvePath(repository.WorkingDirectory, path), cancellationToken);
+        }
         await EnsureSafeNestedAsync(
             ResolvePath(repository.WorkingDirectory, path), new HashSet<string>(PathComparer()), cancellationToken);
         await _runner.RunMutationAsync(repository, cancellationToken,
@@ -200,7 +260,13 @@ internal sealed class GitSubmoduleService(GitRepositoryCommandRunner runner) : I
     private async Task EnsureSafeRemovalAsync(Repository repository, SubmoduleInfo info, CancellationToken token)
     {
         EnsureSafe(info);
-        if (!info.IsInitialized) return;
+        if (!info.IsInitialized)
+        {
+            var directory = ResolvePath(repository.WorkingDirectory, info.Path);
+            if (Directory.Exists(directory) && Directory.EnumerateFileSystemEntries(directory).Any())
+                throw new InvalidOperationException("The uninitialized submodule directory is not empty.");
+            return;
+        }
         if (info.HasCommitChange)
             throw new InvalidOperationException("Stage the current submodule commit or restore the recorded checkout before removal.");
         await EnsureRetainedAsync(repository.WorkingDirectory, info, token, requireRemote: true);
@@ -227,8 +293,17 @@ internal sealed class GitSubmoduleService(GitRepositoryCommandRunner runner) : I
         await EnsureRetainedAsync(repository.WorkingDirectory, info, cancellationToken);
         var child = ResolvePath(repository.WorkingDirectory, path);
         await EnsureSafeNestedAsync(child, new HashSet<string>(PathComparer()), cancellationToken);
+        await EnsureNoIgnoredFilesAsync(child, cancellationToken);
+        // Fetch before the final reachability check. A force-updated remote-tracking
+        // ref must not be the only reference to a detached commit being left behind.
+        var remote = info.Branch is null ? "origin" : (await _runner.RunOptionalAsync(child,
+            cancellationToken, "config", "--get", $"branch.{info.Branch}.remote")).Trim();
+        if (string.IsNullOrWhiteSpace(remote)) remote = "origin";
+        _ = await _runner.RunAsync(child, cancellationToken, false, null, GitCommandKind.User,
+            "fetch", "--no-recurse-submodules", "--", remote);
+        await EnsureRetainedAsync(repository.WorkingDirectory, info, cancellationToken);
         await _runner.RunMutationAsync(repository, cancellationToken, "-c", "submodule.recurse=false",
-            "submodule", "update", "--remote", "--checkout", "--", GitPathValidator.LiteralPathspec(path));
+            "submodule", "update", "--remote", "--no-fetch", "--checkout", "--", GitPathValidator.LiteralPathspec(path));
         await EnsureSafeNestedAsync(child, new HashSet<string>(PathComparer()), cancellationToken);
         _ = await _runner.RunAsync(child, cancellationToken, false, null, GitCommandKind.User,
             "submodule", "update", "--init", "--recursive", "--checkout");
@@ -270,6 +345,14 @@ internal sealed class GitSubmoduleService(GitRepositoryCommandRunner runner) : I
         return results;
     }
 
+    private async Task EnsureNoIgnoredFilesAsync(string directory, CancellationToken token)
+    {
+        var ignored = await _runner.RunAsync(directory, token, false,
+            "ls-files", "--others", "--ignored", "--exclude-standard", "-z");
+        if (!string.IsNullOrEmpty(ignored))
+            throw new InvalidOperationException($"Cannot safely switch submodule '{directory}': it contains ignored files.");
+    }
+
     private async Task EnsureRetainedAsync(string directory, SubmoduleInfo info, CancellationToken token,
         bool requireRemote = false)
     {
@@ -298,6 +381,7 @@ internal sealed class GitSubmoduleService(GitRepositoryCommandRunner runner) : I
             EnsureSafe(info);
             await EnsureRetainedAsync(directory, info, cancellationToken, requireRemote: removing);
             var child = ResolvePath(directory, info.Path);
+            await EnsureNoIgnoredFilesAsync(child, cancellationToken);
             if (removing)
             {
                 var status = await _runner.RunAsync(child, cancellationToken, false, "status", "--porcelain=v1", "--ignored", "--untracked-files=all", "--ignore-submodules=none");

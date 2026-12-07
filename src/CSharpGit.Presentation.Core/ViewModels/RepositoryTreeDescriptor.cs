@@ -74,7 +74,7 @@ internal static class RepositoryTreeDescriptorBuilder
                     $"{stash.Name}: {stash.Message}",
                     stash.Commit,
                     stash)).ToArray()),
-            .. (submodules is null ? Array.Empty<RepositoryTreeDescriptor>() : [BuildSubmodulesRoot(submodules)])
+            .. (submodules is null ? Array.Empty<RepositoryTreeDescriptor>() : new[] { BuildSubmodulesRoot(submodules) })
         ];
     }
 

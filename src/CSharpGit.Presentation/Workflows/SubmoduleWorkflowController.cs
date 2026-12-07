@@ -236,6 +236,8 @@ internal sealed class SubmoduleWorkflowController(
             var info = item.Info;
             var flyout = new MenuFlyout();
             PopulateModuleMenu(flyout, repository, entry.Path, info, entry.ObjectId);
+            _addMenuItem(flyout, "Update All to Recorded Commits", _viewModel.CanStartUserGitOperation,
+                () => RunSubmoduleOperationAsync(repository, "Update all submodules", token => _submoduleService.UpdateAllAsync(repository, token)));
             flyout.ShowAt(target);
         }
         catch (OperationCanceledException) { }

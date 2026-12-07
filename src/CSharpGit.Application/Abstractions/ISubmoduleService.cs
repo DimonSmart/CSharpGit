@@ -41,6 +41,8 @@ public sealed record SubmoduleUpdateResult(string Path, SubmoduleUpdateOutcome O
 public interface ISubmoduleService
 {
     Task<IReadOnlyList<SubmoduleInfo>> ReadAsync(Repository repository, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<SubmoduleInfo>> ReadAsync(Repository repository, IReadOnlyList<WorkingTreeChange> changes,
+        CancellationToken cancellationToken = default) => ReadAsync(repository, cancellationToken);
     Task InitializeAsync(Repository repository, string path, CancellationToken cancellationToken = default);
     Task UpdateAsync(Repository repository, string path, CancellationToken cancellationToken = default);
     Task AddAsync(Repository repository, string url, string path, string? branch = null, CancellationToken cancellationToken = default);

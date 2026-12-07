@@ -1,3 +1,4 @@
+using CSharpGit.Application.Abstractions;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using CSharpGit.Domain;
@@ -7,6 +8,34 @@ namespace CSharpGit.Desktop.Tests;
 
 public sealed class RepositoryTreeIncrementalReconciliationTests
 {
+    [Fact]
+    public void SubmoduleDescriptorsGroupByPathAndRetainIdentityAcrossStatusChanges()
+    {
+        var info = new SubmoduleInfo("deps/shared", "abc", "abc", null, "local", true, false, false, false, false);
+        var roots = Reconcile([], RepositoryTreeDescriptorBuilder.Build([], [], [], [], [], [], [info]));
+        var group = Find(roots, RepositoryTreeDescriptorBuilder.SubmodulesRootKey);
+        var folder = Find(roots, "submodule-folder:deps");
+        var module = Find(roots, "submodule:deps/shared");
+        folder.IsExpanded = true;
+
+        Reconcile(roots, RepositoryTreeDescriptorBuilder.Build([], [], [], [], [], [],
+            [info with { ModifiedContent = true, UntrackedContent = true }]));
+
+        Assert.Same(group, Find(roots, RepositoryTreeDescriptorBuilder.SubmodulesRootKey));
+        Assert.Same(folder, Find(roots, "submodule-folder:deps"));
+        Assert.Same(module, Find(roots, "submodule:deps/shared"));
+        Assert.True(folder.IsExpanded);
+        Assert.True(((SubmoduleInfo)module.Value!).HasLocalChanges);
+    }
+
+    [Fact]
+    public void EmptyRepositoryStillOffersSubmodulesRoot()
+    {
+        var root = Assert.Single(RepositoryTreeDescriptorBuilder.Build([], [], [], [], [], [], [])
+            .Where(node => node.Key == RepositoryTreeDescriptorBuilder.SubmodulesRootKey));
+        Assert.Empty(root.Children);
+    }
+
     [Fact]
     public void DeleteBranchPreservesUnchangedNodesAndDoesNotResetCollections()
     {

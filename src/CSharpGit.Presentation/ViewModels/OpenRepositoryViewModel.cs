@@ -672,7 +672,7 @@ public sealed partial class OpenRepositoryViewModel : INotifyPropertyChanged, ID
                     IReadOnlyList<SubmoduleInfo> submodules = [];
                     if (SubmoduleService is { } service)
                     {
-                        try { submodules = await service.ReadAsync(repository, sessionToken); }
+                        try { submodules = await service.ReadAsync(repository, read.State.Changes, sessionToken); }
                         catch (Exception exception) when (exception is not OperationCanceledException)
                         {
                             _logger.LogWarning(exception, "Could not read submodule state");
