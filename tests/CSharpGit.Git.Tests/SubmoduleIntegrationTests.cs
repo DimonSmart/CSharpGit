@@ -151,6 +151,7 @@ public sealed class SubmoduleIntegrationTests : IDisposable
         await service.InitializeAsync(repository, ModulePath);
         var child = Path.Combine(clone, ModulePath);
         AppendChildCommit(child, "later");
+        RunGit(child, "branch", "preserve-local");
 
         await service.UpdateAsync(repository, ModulePath);
 
@@ -158,6 +159,49 @@ public sealed class SubmoduleIntegrationTests : IDisposable
         Assert.Equal(Head(source), info.CurrentCommit);
         Assert.False(info.HasCommitChange);
         Assert.Equal("original\n", await File.ReadAllTextAsync(Path.Combine(child, "lib.txt")));
+    }
+
+    [Fact]
+    public async Task DetachedLocalCommitIsProtected()
+    {
+        var (parent, _) = CreatePair();
+        var clone = Clone(parent, "detached-protection");
+        var repository = await OpenAsync(clone);
+        var service = Service();
+        await service.InitializeAsync(repository, ModulePath);
+        var child = Path.Combine(clone, ModulePath);
+        var commit = AppendChildCommit(child, "local");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateAsync(repository, ModulePath));
+        Assert.Equal(commit, Head(child));
+    }
+
+    [Fact]
+    public async Task AddConfigureRemoteUpdateAndRemove()
+    {
+        var source = Init("lifecycle-source");
+        var parent = Init("lifecycle-parent");
+        var repository = await OpenAsync(parent);
+        var service = Service();
+        await service.AddAsync(repository, source, ModulePath, "main");
+        var info = Assert.Single(await service.ReadAsync(repository));
+        Assert.Equal("main", info.TrackingBranch);
+        Assert.Equal(source, info.Url);
+        Assert.Null(info.ParentHeadCommit);
+        RunGit(parent, "commit", "-am", "Register");
+        await service.ConfigureAsync(repository, ModulePath, source, null);
+        Assert.Null(Assert.Single(await service.ReadAsync(repository)).TrackingBranch);
+        var next = AppendChildCommit(source, "remote advance");
+        await service.UpdateFromRemoteAsync(repository, ModulePath);
+        Assert.Equal(next, Head(Path.Combine(parent, ModulePath)));
+        Assert.NotEqual(next, RunGit(parent, "rev-parse", ":" + ModulePath).Trim());
+        RunGit(parent, "add", "--", ModulePath);
+        RunGit(parent, "commit", "-m", "Record update");
+        await service.DeinitializeAsync(repository, ModulePath);
+        Assert.False(Assert.Single(await service.ReadAsync(repository)).IsInitialized);
+        await service.InitializeAllAsync(repository);
+        Assert.True(Assert.Single(await service.ReadAsync(repository)).IsInitialized);
+        await service.RemoveAsync(repository, ModulePath);
+        Assert.Empty(await service.ReadAsync(repository));
     }
 
     [Fact]
