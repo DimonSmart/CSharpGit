@@ -608,6 +608,10 @@ public sealed class DesktopApplicationTests
             await GitAsync(repository, home, "add", "tracked.txt");
             await GitAsync(repository, home, "commit", "-m", $"Initial English commit {string.Join(' ', Enumerable.Repeat("long-message-segment", 100))}");
             await GitAsync(repository, home, "worktree", "add", "-b", "ui-worktree", worktree);
+            await GitAsync(repository, home, "branch", "ui-selection");
+            await GitAsync(repository, home, "branch", "ui-folder/one");
+            await GitAsync(repository, home, "branch", "ui-folder/nested/two");
+            await GitAsync(repository, home, "branch", "ui-other/three");
             await File.WriteAllTextAsync(Path.Combine(repository, "unstaged.txt"), "empty index choice\n");
             await File.WriteAllTextAsync(Path.Combine(worktree, "unstaged.txt"), "empty index choice\n");
             return new GitFixture(root, repository, worktree, home);

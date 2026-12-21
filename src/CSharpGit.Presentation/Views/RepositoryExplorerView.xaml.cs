@@ -75,10 +75,10 @@ public sealed partial class RepositoryExplorerView : UserControl
     internal void ResetForRepositoryChange()
     {
         if (_disposed) return;
+        ClearBranchSelection();
+        Tree.SelectedItem = null;
         _roots.Clear();
         _synchronizer.ResetSession();
-        Tree.SelectedItem = null;
-        Tree.SelectedItems.Clear();
         ObserveTreeViewport();
         if (_repository?.Repository is not null)
             ReconcileRepository();
@@ -103,6 +103,7 @@ public sealed partial class RepositoryExplorerView : UserControl
             Recover("repository-state reconciliation", exception);
         }
         RestoreSelection(selection);
+        PruneBranchSelection();
         ObserveTreeViewport();
     }
 
@@ -179,13 +180,8 @@ public sealed partial class RepositoryExplorerView : UserControl
     {
         if (_disposed || _repository is null || _navigator is null
             || ResolveNode(e.InvokedItem) is not { } node) return;
-        var isBranch = node.Kind is RepositoryTreeNodeKind.LocalBranch or RepositoryTreeNodeKind.RemoteBranch;
-        if (!isBranch || Tree.SelectedItems.Any(item =>
-                ResolveNode(item)?.Kind is not (RepositoryTreeNodeKind.LocalBranch or RepositoryTreeNodeKind.RemoteBranch)))
-        {
-            Tree.SelectedItems.Clear();
-            Tree.SelectedItem = node;
-        }
+        UpdateBranchSelection(node, IsKeyDown(Windows.System.VirtualKey.Control), IsKeyDown(Windows.System.VirtualKey.Shift));
+        Tree.SelectedItem = node;
         if (node.Kind is RepositoryTreeNodeKind.Submodule or RepositoryTreeNodeKind.SubmoduleFolder
             || node.Key == RepositoryTreeDescriptorBuilder.SubmodulesRootKey) return;
         var version = _navigator.Interactions.BeginInteraction();
@@ -208,7 +204,8 @@ public sealed partial class RepositoryExplorerView : UserControl
             _referenceMenus?.OpenSubmodule(submodule);
             return;
         }
-        if (node?.Kind != RepositoryTreeNodeKind.LocalBranch || node.Value is not GitBranch branch)
+        if (node?.Kind != RepositoryTreeNodeKind.LocalBranch || node.Value is not GitBranch branch
+            || _selectedBranches.Count > 1 || IsKeyDown(Windows.System.VirtualKey.Control) || IsKeyDown(Windows.System.VirtualKey.Shift))
             return;
 
         var version = _navigator.Interactions.BeginInteraction();
@@ -219,17 +216,15 @@ public sealed partial class RepositoryExplorerView : UserControl
 
     private void Tree_RightTapped(object sender, RightTappedRoutedEventArgs e)
     {
-        if (_disposed) return;
-        _referenceMenus?.Show(sender, e, Tree.SelectedItems
-            .OfType<object>()
-            .Select(ResolveNode)
-            .OfType<RepositoryTreeNode>()
-            .ToArray());
+        if (_disposed || _referenceMenus is null || e.OriginalSource is not FrameworkElement source
+            || ResolveNode(source.DataContext) is not { } target) return;
+        _referenceMenus.Show(source, e, target, GetBranchSelectionForContext(target));
     }
 
     internal void ShowWorktreeContextMenu(FrameworkElement source, WorktreeInfo worktree, RightTappedRoutedEventArgs args)
     {
         if (_disposed || _worktreeController is null) return;
+        ClearBranchSelection();
         var flyout = new MenuFlyout();
         _worktreeController.PopulateWorktreeMenu(flyout, worktree);
         flyout.ShowAt(source, args.GetPosition(source));
@@ -261,6 +256,7 @@ public sealed partial class RepositoryExplorerView : UserControl
         _worktreeController = null;
         _referenceMenus = null;
         _viewport.Dispose();
+        ClearBranchSelection();
         _roots.Clear();
         Tree.ItemsSource = null;
     }

@@ -91,6 +91,7 @@ internal sealed partial class DesktopUiCheckRunner(DesktopUiCheckContext context
                 Check(_context.RepositoryWorkspace.ActualWidth > 0 && _context.RepositoryWorkspace.ActualHeight > 0, "workspace was not laid out", failures);
                 Check(_context.HistoryView.List.ActualWidth > 0 && _context.HistoryView.List.ActualHeight > 0, "history list was not laid out", failures);
                 Check(_context.RepositoryTree.ActualWidth > 0 && _context.RepositoryExplorer.RootsForCheck.Count >= 4, "repository tree was not laid out", failures);
+                CheckBranchMultiSelection(failures);
                 Check(_context.DetailsScroller.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled && _context.DetailsScroller.VerticalScrollBarVisibility == ScrollBarVisibility.Auto, "detail message wrapping is not configured", failures);
                 await WaitUntilAsync(
                     () => _context.CommitDetailsContent is { ActualWidth: > 0 } && _context.DetailsScroller.ViewportWidth > 0,
@@ -314,6 +315,76 @@ internal sealed partial class DesktopUiCheckRunner(DesktopUiCheckContext context
                 count += CountDescendants<T>(child);
             }
             return count;
+        }
+
+        private void CheckBranchMultiSelection(List<string> failures)
+        {
+            var explorer = _context.RepositoryExplorer;
+            var branchGroup = explorer.RootsForCheck.Single(node => node.Name == "Branches");
+            var branches = branchGroup.Children.Where(node => node.Kind == RepositoryTreeNodeKind.LocalBranch).ToArray();
+            Check(branches.Length >= 3, "branch selection check requires three local branches", failures);
+            if (branches.Length < 3) return;
+
+            explorer.UpdateBranchSelection(branches[0], controlPressed: false, shiftPressed: false);
+            Check(branches.All(node => node.BranchSelectionMarkVisibility == Visibility.Collapsed),
+                "single branch selection showed a checkmark", failures);
+
+            explorer.UpdateBranchSelection(branches[2], controlPressed: true, shiftPressed: false);
+            foreach (var target in new[] { branches[0], branches[2] })
+            {
+                Check(explorer.GetBranchSelectionForContext(target).ToHashSet().SetEquals([branches[0], branches[2]]),
+                    "Ctrl-click context did not contain both selected branches", failures);
+                Check(target.BranchSelectionMarkVisibility == Visibility.Visible, "selected branch checkmark was missing", failures);
+            }
+            Check(branches[1].BranchSelectionMarkVisibility == Visibility.Collapsed, "unselected branch showed a checkmark", failures);
+            Check(explorer.GetBranchSelectionForContext(branches[1]).Count == 0, "an unselected branch received the batch menu", failures);
+
+            explorer.UpdateBranchSelection(branches[0], controlPressed: false, shiftPressed: false);
+            explorer.UpdateBranchSelection(branches[2], controlPressed: false, shiftPressed: true);
+            explorer.ReconcileRepository();
+            Check(explorer.GetBranchSelectionForContext(branches[1]).ToHashSet().SetEquals(branches.Take(3)),
+                "Shift-click range did not survive reconciliation", failures);
+            Check(explorer.GetBranchSelectionForContext(branchGroup).Count == 0
+                  && branches.All(node => node.BranchSelectionMarkVisibility == Visibility.Collapsed)
+                  && branchGroup.BranchSelectionMarkVisibility == Visibility.Collapsed,
+                "context outside selected branches did not clear the checkmarks", failures);
+
+            var folder = branchGroup.Children.Single(node => node is { Kind: RepositoryTreeNodeKind.BranchFolder, Name: "ui-folder" });
+            var otherFolder = branchGroup.Children.Single(node => node is { Kind: RepositoryTreeNodeKind.BranchFolder, Name: "ui-other" });
+            var nestedFolder = folder.Children.Single(node => node.Kind == RepositoryTreeNodeKind.BranchFolder);
+            var nestedBranch = nestedFolder.Children.Single();
+            var expected = new[]
+            {
+                branches[0],
+                folder.Children.Single(node => node.Kind == RepositoryTreeNodeKind.LocalBranch),
+                nestedBranch,
+                otherFolder.Children.Single()
+            };
+
+            explorer.UpdateBranchSelection(otherFolder, controlPressed: true, shiftPressed: false);
+            Check(!otherFolder.IsExpanded && otherFolder.BranchSelectionMarkVisibility == Visibility.Visible,
+                "the selected single-branch folder did not show a checkmark while collapsed", failures);
+            explorer.UpdateBranchSelection(branches[0], controlPressed: false, shiftPressed: false);
+            Check(otherFolder.BranchSelectionMarkVisibility == Visibility.Collapsed,
+                "the folder retained its checkmark after an ordinary click outside it", failures);
+            explorer.UpdateBranchSelection(folder, controlPressed: true, shiftPressed: false);
+            explorer.UpdateBranchSelection(otherFolder, controlPressed: true, shiftPressed: false);
+            explorer.UpdateBranchSelection(folder, controlPressed: true, shiftPressed: false);
+            Check(explorer.GetBranchSelectionForContext(folder).ToHashSet().SetEquals(expected),
+                "Ctrl-click did not add all folder branches to the existing selection", failures);
+            Check(!folder.IsExpanded && !nestedFolder.IsExpanded
+                  && expected.Concat([folder, nestedFolder, otherFolder])
+                      .All(node => node.BranchSelectionMarkVisibility == Visibility.Visible),
+                "fully selected folders or their branches did not receive selection marks", failures);
+            explorer.UpdateBranchSelection(nestedBranch, controlPressed: true, shiftPressed: false);
+            Check(folder.BranchSelectionMarkVisibility == Visibility.Collapsed
+                  && nestedFolder.BranchSelectionMarkVisibility == Visibility.Collapsed
+                  && otherFolder.BranchSelectionMarkVisibility == Visibility.Visible,
+                "deselecting a branch did not clear the checkmarks of its containing folders", failures);
+            explorer.UpdateBranchSelection(folder, controlPressed: false, shiftPressed: false);
+            Check(explorer.GetBranchSelectionForContext(folder).Count == 0
+                  && otherFolder.BranchSelectionMarkVisibility == Visibility.Collapsed,
+                "ordinary folder click did not clear the batch selection", failures);
         }
 
         private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject

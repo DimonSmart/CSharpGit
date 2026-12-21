@@ -70,7 +70,7 @@
                     Width="{StaticResource Spacing.S}"
                     Visibility="{Binding LeadingIconVisibility}"
                     IsHitTestVisible="False" />
-            <Grid Grid.Column="2" ColumnDefinitions="*,Auto,Auto,Auto,Auto">
+            <Grid Grid.Column="2" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto">
               <Grid Grid.Column="0">
                 <controls:MiddleEllipsisTextBlock Text="{Binding DisplayName}"
                                                   UseMiddleEllipsis="{Binding UseMiddleEllipsis}"
@@ -111,6 +111,13 @@
                          Visibility="{Binding WorktreeStateVisibility}"
                          TextTrimming="CharacterEllipsis"
                          VerticalAlignment="Center" />
+              <FontIcon Grid.Column="5"
+                        Glyph="&#xE73E;"
+                        FontSize="{StaticResource Icon.Normal}"
+                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                        Margin="6,0"
+                        Visibility="{Binding BranchSelectionMarkVisibility}"
+                        IsHitTestVisible="False" />
             </Grid>
           </Grid>
         </Grid>

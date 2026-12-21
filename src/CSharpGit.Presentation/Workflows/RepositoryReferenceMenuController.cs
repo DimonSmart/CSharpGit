@@ -4,7 +4,6 @@ using System.Windows.Input;
 using CSharpGit.Application;
 using CSharpGit.Domain;
 using CSharpGit.Presentation.ViewModels;
-using CSharpGit.Presentation.Views;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -49,13 +48,31 @@ internal sealed class RepositoryReferenceMenuController(
     internal void OpenSubmodule(SubmoduleInfo info) =>
         _runUiOperation(() => submodules.OpenCurrentAsync(info), "Open submodule");
 
-    internal void Show(object sender, RightTappedRoutedEventArgs args, IReadOnlyList<RepositoryTreeNode>? selectedNodes = null)
+    internal void Show(FrameworkElement source, RightTappedRoutedEventArgs args, RepositoryTreeNode node,
+        IReadOnlyList<RepositoryTreeNode> selectedBranches)
     {
-        var source = args.OriginalSource as FrameworkElement;
-        var node = RepositoryExplorerView.ResolveNode(source?.DataContext);
-        if (source is null || node is null) return;
-
         var flyout = new MenuFlyout();
+        if (selectedBranches.Count > 1)
+        {
+            var repository = _viewModel.Repository;
+            AddMenuItem(flyout, $"Delete {selectedBranches.Count} selected branches…",
+                () => !_viewModel.IsBusy,
+                () => ReferenceEquals(repository, _viewModel.Repository)
+                    ? _branchDeletion.ConfirmDeleteSelectedAsync(selectedBranches)
+                    : Task.CompletedTask);
+        }
+        else
+        {
+            PopulateNodeMenu(flyout, node);
+        }
+
+        if (flyout.Items.Count == 0) return;
+        flyout.ShowAt(source, args.GetPosition(source));
+        args.Handled = true;
+    }
+
+    private void PopulateNodeMenu(MenuFlyout flyout, RepositoryTreeNode node)
+    {
         switch (node.Kind)
         {
             case RepositoryTreeNodeKind.Submodule when node.Value is SubmoduleInfo module:
@@ -108,16 +125,6 @@ internal sealed class RepositoryReferenceMenuController(
                 PopulateStash(flyout, stash);
                 break;
         }
-
-        if (selectedNodes is { Count: > 1 } branches && branches.All(item => item.Kind is RepositoryTreeNodeKind.LocalBranch or RepositoryTreeNodeKind.RemoteBranch))
-        {
-            if (flyout.Items.Count > 0) flyout.Items.Add(new MenuFlyoutSeparator());
-            AddMenuItem(flyout, "Delete selected branches…", () => !_viewModel.IsBusy,
-                () => _branchDeletion.ConfirmDeleteSelectedAsync(branches));
-        }
-        if (flyout.Items.Count == 0) return;
-        flyout.ShowAt(source, args.GetPosition(source));
-        args.Handled = true;
     }
 
     private void PopulateLocalBranch(MenuFlyout flyout, GitBranch branch)

@@ -7,17 +7,17 @@ public sealed class BranchMultiSelectDeletionUiContractTests
     {
         var root = FindRepositoryRoot();
         var xaml = File.ReadAllText(Path.Combine(root, "src", "CSharpGit.Presentation", "Views", "RepositoryExplorerView.xaml"));
-        var explorer = File.ReadAllText(Path.Combine(root, "src", "CSharpGit.Presentation", "Views", "RepositoryExplorerView.xaml.cs"));
+        var style = File.ReadAllText(Path.Combine(root, "src", "CSharpGit.Presentation", "Styles", "RepositoryTree.xaml"));
         var menu = File.ReadAllText(Path.Combine(root, "src", "CSharpGit.Presentation", "Workflows", "RepositoryReferenceMenuController.cs"));
         var controller = File.ReadAllText(Path.Combine(root, "src", "CSharpGit.Presentation", "Workflows", "BranchDeletionController.MultiSelect.cs"));
         var feature = File.ReadAllText(Path.Combine(root, "src", "CSharpGit.Presentation.Core", "ViewModels", "BranchesViewModel.cs"));
 
-        Assert.Contains("SelectionMode=\"Multiple\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Tree.SelectedItems", explorer, StringComparison.Ordinal);
-        Assert.Contains("var isBranch = node.Kind is RepositoryTreeNodeKind.LocalBranch or RepositoryTreeNodeKind.RemoteBranch;", explorer, StringComparison.Ordinal);
-        Assert.Contains("Tree.SelectedItems.Clear();", explorer, StringComparison.Ordinal);
-        Assert.Contains("Delete selected branches", menu, StringComparison.Ordinal);
-        Assert.Contains("ConfirmDeleteSelectedAsync(branches)", menu, StringComparison.Ordinal);
+        Assert.Contains("SelectionMode=\"Single\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("Visibility=\"{Binding BranchSelectionMarkVisibility}\"", style, StringComparison.Ordinal);
+        Assert.Contains("Delete {selectedBranches.Count} selected branches", menu, StringComparison.Ordinal);
+        Assert.Contains("ConfirmDeleteSelectedAsync(selectedBranches)", menu, StringComparison.Ordinal);
+        Assert.Contains("content.Children.Add(CreateBoundedBranchList(branchList));", controller, StringComparison.Ordinal);
+        Assert.Contains("Delete {attemptedCount} branches", controller, StringComparison.Ordinal);
         Assert.Contains("successful deletions will not be rolled back", controller, StringComparison.Ordinal);
         Assert.Contains("currently checked out", controller, StringComparison.Ordinal);
         Assert.Contains("used by worktree", controller, StringComparison.Ordinal);

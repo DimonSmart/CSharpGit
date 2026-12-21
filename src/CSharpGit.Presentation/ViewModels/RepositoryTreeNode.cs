@@ -61,6 +61,7 @@ public sealed class RepositoryTreeNode : INotifyPropertyChanged
 
     public ObservableCollection<RepositoryTreeNode> Children { get; } = [];
     public bool HasChildren => Children.Count > 0;
+    public Visibility BranchSelectionMarkVisibility { get; private set; } = Visibility.Collapsed;
     public IReadOnlyList<RepositoryTreeGuideSegmentKind> HierarchyGuideSegments { get; private set; } =
         Array.Empty<RepositoryTreeGuideSegmentKind>();
     public string DisplayName => Kind == RepositoryTreeNodeKind.Worktree && Value is WorktreeInfo worktree
@@ -192,6 +193,14 @@ public sealed class RepositoryTreeNode : INotifyPropertyChanged
     }
 
     internal static void ResetExpansionState() => ExpansionState.Clear();
+
+    internal void SetBranchSelectionMark(bool isVisible)
+    {
+        var visibility = isVisible ? Visibility.Visible : Visibility.Collapsed;
+        if (BranchSelectionMarkVisibility == visibility) return;
+        BranchSelectionMarkVisibility = visibility;
+        Notify(nameof(BranchSelectionMarkVisibility));
+    }
 
     internal void SetHierarchyGuideSegments(IReadOnlyList<RepositoryTreeGuideSegmentKind> segments)
     {
