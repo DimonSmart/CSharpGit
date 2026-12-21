@@ -9,13 +9,14 @@ using CSharpGit.Presentation.ViewModels;
 namespace CSharpGit.Presentation.Workflows;
 
 // Owns local and remote branch deletion confirmations, including branch folders, and partial-failure reports.
-internal sealed class BranchDeletionController(
+internal sealed partial class BranchDeletionController(
     OpenRepositoryViewModel viewModel,
     Func<XamlRoot?> xamlRoot,
     Func<ContentDialog, Task<ContentDialogResult>> showDialog,
     Func<bool> isShuttingDown,
     Func<string, string, Task> showError,
-    Func<string, string, Task> showInformation)
+    Func<string, string, Task> showInformation,
+    Func<IReadOnlyList<WorktreeInfo>> currentWorktrees)
 {
     private readonly OpenRepositoryViewModel _viewModel = viewModel;
     private readonly Func<XamlRoot?> _xamlRoot = xamlRoot;
@@ -23,6 +24,7 @@ internal sealed class BranchDeletionController(
     private readonly Func<bool> _isShuttingDown = isShuttingDown;
     private readonly Func<string, string, Task> _showError = showError;
     private readonly Func<string, string, Task> _showInformation = showInformation;
+    private readonly Func<IReadOnlyList<WorktreeInfo>> _currentWorktrees = currentWorktrees;
     private const double BranchFolderListMaxHeight = 360;
 
     internal async Task ConfirmDeleteAsync(

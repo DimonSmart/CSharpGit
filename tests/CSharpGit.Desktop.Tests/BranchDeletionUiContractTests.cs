@@ -13,7 +13,8 @@ public sealed class BranchDeletionUiContractTests
 
         Assert.Contains("RightTapped=\"Tree_RightTapped\"", xaml, StringComparison.Ordinal);
         var explorer = File.ReadAllText(Path.Combine(root, "src", "CSharpGit.Presentation", "Views", "RepositoryExplorerView.xaml.cs"));
-        Assert.Contains("_referenceMenus?.Show(sender, e);", explorer, StringComparison.Ordinal);
+        Assert.Contains("_referenceMenus?.Show(sender, e, Tree.SelectedItems", explorer, StringComparison.Ordinal);
+        Assert.Contains("SelectionMode=\"Multiple\"", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("ReferenceMenuRequested", explorer, StringComparison.Ordinal);
         Assert.DoesNotContain("RightTapped -= RepositoryTree_RightTapped", treeState, StringComparison.Ordinal);
         Assert.DoesNotContain("RightTapped += RepositoryTreeBranchDeletion_RightTapped", treeState, StringComparison.Ordinal);

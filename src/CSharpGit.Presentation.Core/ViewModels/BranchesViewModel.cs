@@ -29,6 +29,9 @@ public sealed record BranchDeletionOperationResult(
     bool RemoteDeleted,
     string? SecondaryFailureMessage = null);
 
+internal sealed record SelectedBranchDeletionTarget(GitBranch Branch, bool IsRemote, string? AssociatedWorktreePath = null);
+internal sealed record SelectedBranchDeletionResult(IReadOnlyList<string> Deleted, IReadOnlyList<string> Skipped, IReadOnlyList<BranchDeletionFailure> Failed);
+
 public sealed class BranchesViewModel : INotifyPropertyChanged, IDisposable
 {
     private readonly IReferenceService _referenceService;
@@ -452,6 +455,53 @@ public sealed class BranchesViewModel : INotifyPropertyChanged, IDisposable
             },
             "Could not delete remote branches in folder");
 
+        return succeeded ? result : null;
+    }
+
+    internal async Task<SelectedBranchDeletionResult?> DeleteSelectedBranchesAsync(
+        Repository repository,
+        IReadOnlyList<SelectedBranchDeletionTarget> targets,
+        Action<string>? referenceDeleted = null)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        ArgumentNullException.ThrowIfNull(targets);
+        SelectedBranchDeletionResult? result = null;
+        var succeeded = await RunMutationAsync(repository, async () =>
+        {
+            var deleted = new List<string>();
+            var skipped = new List<string>();
+            var failed = new List<BranchDeletionFailure>();
+            foreach (var target in targets)
+            {
+                var name = target.Branch.Name;
+                try
+                {
+                    if (target.IsRemote)
+                    {
+                        var current = RemoteBranches.FirstOrDefault(branch => branch.Name == name);
+                        if (current is null) throw new InvalidOperationException("Remote branch no longer exists.");
+                        var resolved = BranchDeletionResolver.Resolve(current, LocalBranches, _context?.Remotes ?? []);
+                        await _syncService.DeleteRemoteBranchAsync(repository, resolved.Remote.Name, resolved.BranchName);
+                    }
+                    else
+                    {
+                        var current = LocalBranches.FirstOrDefault(branch => branch.Name == name);
+                        if (current is null) throw new InvalidOperationException("Local branch no longer exists.");
+                        if (current.IsCurrent) { skipped.Add($"{name} (currently checked out)"); continue; }
+                        if (!string.IsNullOrWhiteSpace(target.AssociatedWorktreePath))
+                        { skipped.Add($"{name} (used by worktree)"); continue; }
+                        await _referenceService.DeleteBranchAsync(repository, name, BranchDeletionMode.Safe);
+                    }
+                    deleted.Add(name);
+                    referenceDeleted?.Invoke(name);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    failed.Add(new BranchDeletionFailure(name, exception.Message));
+                }
+            }
+            result = new SelectedBranchDeletionResult(deleted, skipped, failed);
+        }, "Could not delete selected branches");
         return succeeded ? result : null;
     }
 

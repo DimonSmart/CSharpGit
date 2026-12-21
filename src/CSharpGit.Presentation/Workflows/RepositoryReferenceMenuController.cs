@@ -49,7 +49,7 @@ internal sealed class RepositoryReferenceMenuController(
     internal void OpenSubmodule(SubmoduleInfo info) =>
         _runUiOperation(() => submodules.OpenCurrentAsync(info), "Open submodule");
 
-    internal void Show(object sender, RightTappedRoutedEventArgs args)
+    internal void Show(object sender, RightTappedRoutedEventArgs args, IReadOnlyList<RepositoryTreeNode>? selectedNodes = null)
     {
         var source = args.OriginalSource as FrameworkElement;
         var node = RepositoryExplorerView.ResolveNode(source?.DataContext);
@@ -109,6 +109,12 @@ internal sealed class RepositoryReferenceMenuController(
                 break;
         }
 
+        if (selectedNodes is { Count: > 1 } branches && branches.All(item => item.Kind is RepositoryTreeNodeKind.LocalBranch or RepositoryTreeNodeKind.RemoteBranch))
+        {
+            if (flyout.Items.Count > 0) flyout.Items.Add(new MenuFlyoutSeparator());
+            AddMenuItem(flyout, "Delete selected branches…", () => !_viewModel.IsBusy,
+                () => _branchDeletion.ConfirmDeleteSelectedAsync(branches));
+        }
         if (flyout.Items.Count == 0) return;
         flyout.ShowAt(source, args.GetPosition(source));
         args.Handled = true;

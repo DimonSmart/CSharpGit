@@ -78,6 +78,7 @@ public sealed partial class RepositoryExplorerView : UserControl
         _roots.Clear();
         _synchronizer.ResetSession();
         Tree.SelectedItem = null;
+        Tree.SelectedItems.Clear();
         ObserveTreeViewport();
         if (_repository?.Repository is not null)
             ReconcileRepository();
@@ -178,7 +179,13 @@ public sealed partial class RepositoryExplorerView : UserControl
     {
         if (_disposed || _repository is null || _navigator is null
             || ResolveNode(e.InvokedItem) is not { } node) return;
-        Tree.SelectedItem = node;
+        var isBranch = node.Kind is RepositoryTreeNodeKind.LocalBranch or RepositoryTreeNodeKind.RemoteBranch;
+        if (!isBranch || Tree.SelectedItems.Any(item =>
+                ResolveNode(item)?.Kind is not (RepositoryTreeNodeKind.LocalBranch or RepositoryTreeNodeKind.RemoteBranch)))
+        {
+            Tree.SelectedItems.Clear();
+            Tree.SelectedItem = node;
+        }
         if (node.Kind is RepositoryTreeNodeKind.Submodule or RepositoryTreeNodeKind.SubmoduleFolder
             || node.Key == RepositoryTreeDescriptorBuilder.SubmodulesRootKey) return;
         var version = _navigator.Interactions.BeginInteraction();
@@ -213,7 +220,11 @@ public sealed partial class RepositoryExplorerView : UserControl
     private void Tree_RightTapped(object sender, RightTappedRoutedEventArgs e)
     {
         if (_disposed) return;
-        _referenceMenus?.Show(sender, e);
+        _referenceMenus?.Show(sender, e, Tree.SelectedItems
+            .OfType<object>()
+            .Select(ResolveNode)
+            .OfType<RepositoryTreeNode>()
+            .ToArray());
     }
 
     internal void ShowWorktreeContextMenu(FrameworkElement source, WorktreeInfo worktree, RightTappedRoutedEventArgs args)

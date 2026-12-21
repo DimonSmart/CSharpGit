@@ -184,7 +184,8 @@ internal sealed partial class WindowWorkspaceComposition
         _editCommitMessage.InitializeIdleContinuation((operation, description) => _ui.RunPageUiOperation(operation, description));
         _branchDeletion = new Workflows.BranchDeletionController(
             _viewModel, () => XamlRoot, ShowPageDialogAsync,
-            () => IsShuttingDown, _ui.ShowErrorAsync, _ui.ShowInformationAsync);
+            () => IsShuttingDown, _ui.ShowErrorAsync, _ui.ShowInformationAsync,
+            () => _worktreesViewModel.Worktrees);
         _createRepositoryViewModel = createRepositoryViewModel
             ?? throw new ArgumentNullException(nameof(createRepositoryViewModel));
         _cloneRepositoryViewModel = cloneRepositoryViewModel

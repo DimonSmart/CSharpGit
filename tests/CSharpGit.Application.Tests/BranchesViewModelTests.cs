@@ -157,6 +157,41 @@ public sealed class BranchesViewModelTests
         Assert.Equal(0, context.MutationLifecycleCalls);
     }
 
+    [Fact]
+    public async Task SelectedBranchDeletionProcessesOnlyExplicitTargetsAndContinuesAfterFailures()
+    {
+        var repository = Repository("repo");
+        var references = new FakeReferenceService();
+        var sync = new FakeSyncService { DeleteRemoteException = new InvalidOperationException("remote failed") };
+        var context = new FakeBranchesRepositoryContext
+        {
+            Repository = repository,
+            Remotes = [Remote("origin")]
+        };
+        var viewModel = CreateViewModel(references, sync, context);
+        var current = new GitBranch("main", "a", true, null);
+        var local = new GitBranch("feature/local", "b", false, null);
+        var worktreeBranch = new GitBranch("feature/worktree", "d", false, null);
+        var remote = new GitBranch("origin/feature/remote", "c", false, null);
+        viewModel.ApplyRepositoryState([current, local, worktreeBranch], [remote]);
+
+        var result = await viewModel.DeleteSelectedBranchesAsync(repository,
+        [
+            new SelectedBranchDeletionTarget(remote, IsRemote: true),
+            new SelectedBranchDeletionTarget(local, IsRemote: false),
+            new SelectedBranchDeletionTarget(current, IsRemote: false),
+            new SelectedBranchDeletionTarget(worktreeBranch, IsRemote: false, AssociatedWorktreePath: "/worktrees/feature")
+        ]);
+
+        Assert.NotNull(result);
+        Assert.Equal(["feature/local"], result.Deleted);
+        Assert.Equal(["main (currently checked out)", "feature/worktree (used by worktree)"], result.Skipped);
+        Assert.Equal(["origin/feature/remote"], result.Failed.Select(item => item.BranchName));
+        Assert.Equal(["delete:feature/local:Safe"], references.Calls);
+        Assert.Equal(["delete-remote:origin:feature/remote"], sync.Calls);
+        Assert.Equal(1, context.MutationLifecycleCalls);
+    }
+
     private static BranchesViewModel CreateViewModel(
         FakeReferenceService references,
         FakeSyncService sync,
