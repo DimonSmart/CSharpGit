@@ -364,23 +364,33 @@ internal sealed partial class DesktopUiCheckRunner(DesktopUiCheckContext context
             explorer.UpdateBranchSelection(otherFolder, controlPressed: true, shiftPressed: false);
             Check(!otherFolder.IsExpanded && otherFolder.BranchSelectionMarkVisibility == Visibility.Visible,
                 "the selected single-branch folder did not show a checkmark while collapsed", failures);
-            explorer.UpdateBranchSelection(branches[0], controlPressed: false, shiftPressed: false);
+            explorer.UpdateBranchSelection(otherFolder, controlPressed: true, shiftPressed: false);
             Check(otherFolder.BranchSelectionMarkVisibility == Visibility.Collapsed,
-                "the folder retained its checkmark after an ordinary click outside it", failures);
+                "the second Ctrl-click retained the single-branch folder checkmark", failures);
+            explorer.UpdateBranchSelection(branches[0], controlPressed: false, shiftPressed: false);
             explorer.UpdateBranchSelection(folder, controlPressed: true, shiftPressed: false);
             explorer.UpdateBranchSelection(otherFolder, controlPressed: true, shiftPressed: false);
-            explorer.UpdateBranchSelection(folder, controlPressed: true, shiftPressed: false);
             Check(explorer.GetBranchSelectionForContext(folder).ToHashSet().SetEquals(expected),
                 "Ctrl-click did not add all folder branches to the existing selection", failures);
             Check(!folder.IsExpanded && !nestedFolder.IsExpanded
                   && expected.Concat([folder, nestedFolder, otherFolder])
                       .All(node => node.BranchSelectionMarkVisibility == Visibility.Visible),
                 "fully selected folders or their branches did not receive selection marks", failures);
+            explorer.UpdateBranchSelection(folder, controlPressed: true, shiftPressed: false);
+            Check(explorer.GetBranchSelectionForContext(otherFolder).ToHashSet().SetEquals([branches[0], otherFolder.Children.Single()])
+                  && folder.BranchSelectionMarkVisibility == Visibility.Collapsed
+                  && nestedFolder.BranchSelectionMarkVisibility == Visibility.Collapsed
+                  && nestedBranch.BranchSelectionMarkVisibility == Visibility.Collapsed
+                  && otherFolder.BranchSelectionMarkVisibility == Visibility.Visible,
+                "the second Ctrl-click did not remove only branches inside the folder", failures);
+
             explorer.UpdateBranchSelection(nestedBranch, controlPressed: true, shiftPressed: false);
             Check(folder.BranchSelectionMarkVisibility == Visibility.Collapsed
-                  && nestedFolder.BranchSelectionMarkVisibility == Visibility.Collapsed
-                  && otherFolder.BranchSelectionMarkVisibility == Visibility.Visible,
-                "deselecting a branch did not clear the checkmarks of its containing folders", failures);
+                  && nestedFolder.BranchSelectionMarkVisibility == Visibility.Visible,
+                "a partially selected folder showed a checkmark", failures);
+            explorer.UpdateBranchSelection(folder, controlPressed: true, shiftPressed: false);
+            Check(explorer.GetBranchSelectionForContext(folder).ToHashSet().SetEquals(expected),
+                "Ctrl-click did not complete the partial folder selection", failures);
             explorer.UpdateBranchSelection(folder, controlPressed: false, shiftPressed: false);
             Check(explorer.GetBranchSelectionForContext(folder).Count == 0
                   && otherFolder.BranchSelectionMarkVisibility == Visibility.Collapsed,

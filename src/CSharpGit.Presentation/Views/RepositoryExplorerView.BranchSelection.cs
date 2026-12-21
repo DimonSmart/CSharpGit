@@ -15,8 +15,13 @@ public sealed partial class RepositoryExplorerView
     {
         if (controlPressed && target.Kind == RepositoryTreeNodeKind.BranchFolder)
         {
-            SetBranchSelection(_selectedBranches.Union(EnumerateBranches(target.Children, visibleOnly: false)).ToHashSet(),
-                includeSingleBranchFolder: true);
+            var folderBranches = EnumerateBranches(target.Children, visibleOnly: false).ToArray();
+            var updatedSelection = new HashSet<RepositoryTreeNode>(_selectedBranches);
+            if (folderBranches.All(_selectedBranches.Contains))
+                updatedSelection.ExceptWith(folderBranches);
+            else
+                updatedSelection.UnionWith(folderBranches);
+            SetBranchSelection(updatedSelection, includeSingleBranchFolder: true);
             return;
         }
 
