@@ -1,10 +1,10 @@
 cask "csharpgit" do
   arch arm: "arm64", intel: "x64"
 
-  version "0.1.57"
+  version "0.1.58"
 
-  sha256 arm: "aa442f1df49c55f9ccba85967c3a0216272fe268e75cf79193c0a127dabf8d83",
-         intel: "3b91cfeb10464020815d7cccb6ae176dc3dde93f93c538d28ad20e1f9e99206d"
+  sha256 arm: "fdbd548bdbb669e31de6e274042d21b985c5728a5849551858bb18e293793615",
+         intel: "a0a81feeda60d870dc93c66a0bb1bb2a31e5c2d5270f2ad030515b85f3e8ebbc"
 
   url "https://github.com/DimonSmart/CSharpGit/releases/download/v#{version}/CSharpGit-v#{version}-osx-#{arch}-app.zip"
 
