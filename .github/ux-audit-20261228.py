@@ -14,7 +14,7 @@ def log(s):
 def cmd(*a):
     sp.run(a,check=True)
 def snap(name):
-    time.sleep(.8)
+    time.sleep(2.5)
     p=out/(name+'.png')
     cmd('import','-window','root',str(p))
     return p
@@ -93,7 +93,7 @@ with (out/'app.log').open('w') as stream:
             cmd('xdotool','mousemove',str(x),str(y),'click','1');time.sleep(.4)
             cmd('xdotool','mousedown','3');time.sleep(.2);cmd('xdotool','mouseup','3')
             p=snap('02-commit-context-menu')
-            click(p,'Interactive rebase from here')
+            click(p,'Interactive rebase from here', (350,430,max(0,x-10),max(0,y-10)))
             p=snap('03-raw-todo')
             x,y=find(p,r'\bpick\b')
             cmd('xdotool','mousemove',str(x),str(y),'click','1','key','ctrl+a')
@@ -118,7 +118,30 @@ with (out/'app.log').open('w') as stream:
             cmd('xdotool','key','Escape')
         try:
             p=show_menu()
-            click(p,r'^Settings[.…]*$')
+            click(p,r'^Settings[.…]*
+            p=snap('06-settings-general')
+            x,y,w,h=geom()
+            log(f'Settings client geometry {x},{y},{w},{h}')
+            region=(min(220,w),h,x,y)
+            for name in ('Identity','Git Tools','Diagnostics','General'):
+                click(p,'^'+name+'$',region)
+                p=snap('settings-'+name.replace(' ','-').lower())
+            # Scroll General and Git Tools to inspect content below fold.
+            cmd('xdotool','mousemove',str(x+w-110),str(y+h-160),'click','5','click','5','click','5')
+            p=snap('settings-general-lower')
+            click(p,'^Git Tools$',region)
+            p=snap('settings-git-tools-top')
+            cmd('xdotool','mousemove',str(x+w-110),str(y+h-160),'click','5','click','5','click','5','click','5')
+            snap('settings-git-tools-lower')
+            log('SETTINGS: PASS navigation through all 4 sections')
+        except Exception as e:
+            log('SETTINGS: FAIL '+str(e));traceback.print_exc();snap('settings-failure')
+    finally:
+        try:
+            proc.terminate();proc.wait(timeout=8)
+        except Exception: proc.kill()
+        (out/'ocr-temp.png').unlink(missing_ok=True)
+, (450,500,1100,170))
             p=snap('06-settings-general')
             x,y,w,h=geom()
             log(f'Settings client geometry {x},{y},{w},{h}')
