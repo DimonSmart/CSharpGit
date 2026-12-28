@@ -7,6 +7,22 @@ namespace CSharpGit.Application.Tests;
 public sealed class GitToolsSettingsViewModelTests
 {
     [Fact]
+    public void ValidationDistinguishesUnconfiguredTerminalAndUnsavedEditor()
+    {
+        var section = new GitToolSectionViewModel(GitToolKind.Editor, "Editor");
+        section.Load(Snapshot(GitToolKind.Editor), repositoryAvailable: true);
+        Assert.Contains("No effective tool", section.ValidationDisplay);
+        section.Load(Snapshot(GitToolKind.Editor) with
+        {
+            EffectiveValue = "vi",
+            EffectiveSource = GitToolConfigurationSource.GitDefault
+        }, repositoryAvailable: true);
+        Assert.Contains("requires a terminal", section.ValidationDisplay);
+        section.Value = "code --wait";
+        Assert.Contains("Unsaved changes", section.ValidationDisplay);
+    }
+
+    [Fact]
     public void ScopeSwitchKeepsIndependentUnsavedDrafts()
     {
         var section = new GitToolSectionViewModel(GitToolKind.Merge, "Merge Tool");

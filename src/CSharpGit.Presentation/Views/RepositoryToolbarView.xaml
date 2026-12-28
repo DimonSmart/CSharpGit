@@ -190,7 +190,7 @@
                                 Click="CloseRepository_Click"
                                 IsEnabled="{Binding CanChangeRepository}" />
                 <MenuFlyoutSeparator />
-                <MenuFlyoutItem Text="Repository settings…"
+                <MenuFlyoutItem Text="Repository identity…"
                                 Click="RepositorySettings_Click" />
                 <MenuFlyoutItem x:Name="OptimizeRepositoryMenuItem"
                                 Text="Optimize repository…"

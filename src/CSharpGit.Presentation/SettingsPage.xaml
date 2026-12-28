@@ -23,6 +23,12 @@
           </ListViewItem>
           <ListViewItem Style="{StaticResource FormNavigationItemStyle}">
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing.L}">
+              <FontIcon Glyph="&#xE943;" FontSize="{StaticResource Icon.Normal}" />
+              <TextBlock Text="Git behavior" Style="{StaticResource BodyTextStyle}" VerticalAlignment="Center" />
+            </StackPanel>
+          </ListViewItem>
+          <ListViewItem Style="{StaticResource FormNavigationItemStyle}">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing.L}">
               <FontIcon Glyph="&#xE77B;" FontSize="{StaticResource Icon.Normal}" />
               <TextBlock Text="Identity" Style="{StaticResource BodyTextStyle}" VerticalAlignment="Center" />
             </StackPanel>
@@ -45,10 +51,12 @@
       <Grid Grid.Column="1" RowDefinitions="*,Auto">
         <ScrollViewer x:Name="GeneralSettingsPanel" VerticalScrollBarVisibility="Auto">
           <StackPanel Padding="{StaticResource Padding.Page}"
-                      Spacing="{StaticResource Spacing.XL}"
+                      Spacing="{StaticResource Spacing.M}"
                       MaxWidth="760"
-                      HorizontalAlignment="Left">
+                      HorizontalAlignment="Stretch">
             <TextBlock Text="General" Style="{StaticResource TitleTextStyle}" />
+            <TextBlock Text="Application-wide preferences · Changes are saved automatically."
+                       Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
 
             <TextBlock Text="Appearance"
                        Style="{StaticResource SectionHeaderTextStyle}"
@@ -92,7 +100,7 @@
                   <TextBox x:Name="DefaultRepositoriesDirectoryTextBox"
                            Text="{Binding DefaultRepositoriesDirectory, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                            Style="{StaticResource CompactTextBoxStyle}"
-                           MinWidth="360"
+                           MinWidth="180"
                            HorizontalAlignment="Stretch"
                            LostFocus="DefaultRepositoriesDirectoryTextBox_LostFocus" />
                   <Button Grid.Column="1"
@@ -103,7 +111,37 @@
               </StackPanel>
             </Border>
 
-            <TextBlock Text="Git operations"
+            <TextBlock Text="Commit time display"
+                       Style="{StaticResource SectionHeaderTextStyle}"
+                       Margin="{StaticResource Margin.Section}" />
+            <Border Style="{StaticResource FormCardStyle}" MaxWidth="680">
+              <StackPanel Spacing="{StaticResource Spacing.S}">
+                <ComboBox x:Name="CommitTimeModeComboBox"
+                          ItemsSource="{Binding CommitTimeModes}"
+                          SelectedItem="{Binding SelectedCommitTimeMode, Mode=TwoWay}"
+                          DisplayMemberPath="Label"
+                          Style="{StaticResource CompactComboBoxStyle}"
+                          MinWidth="220"
+                          HorizontalAlignment="Left"
+                          SelectionChanged="CommitTimeModeComboBox_SelectionChanged" />
+                <TextBlock Text="{Binding SelectedCommitTimeMode.Description}"
+                           Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding SelectedCommitTimeMode.Example}"
+                           Style="{StaticResource TechnicalTextStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="Applies everywhere. Hover a commit time for the exact local timestamp and offset."
+                           Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+
+        <ScrollViewer x:Name="GitBehaviorSettingsPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+          <StackPanel Padding="{StaticResource Padding.Page}" Spacing="{StaticResource Spacing.M}"
+                      MaxWidth="760" HorizontalAlignment="Stretch">
+            <TextBlock Text="Git behavior" Style="{StaticResource TitleTextStyle}" />
+            <TextBlock Text="Application-wide preferences · Changes are saved automatically."
+                       Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
+            <TextBlock Text="Pull and push"
                        Style="{StaticResource SectionHeaderTextStyle}"
                        Margin="{StaticResource Margin.Section}" />
             <TextBlock Text="CSharpGit preferences only; these do not change persistent Git configuration."
@@ -143,38 +181,18 @@
               </StackPanel>
             </Border>
 
-            <TextBlock Text="Commit time display"
-                       Style="{StaticResource SectionHeaderTextStyle}"
-                       Margin="{StaticResource Margin.Section}" />
-            <Border Style="{StaticResource FormCardStyle}" MaxWidth="680">
-              <StackPanel Spacing="{StaticResource Spacing.S}">
-                <ComboBox x:Name="CommitTimeModeComboBox"
-                          ItemsSource="{Binding CommitTimeModes}"
-                          SelectedItem="{Binding SelectedCommitTimeMode, Mode=TwoWay}"
-                          DisplayMemberPath="Label"
-                          Style="{StaticResource CompactComboBoxStyle}"
-                          MinWidth="220"
-                          HorizontalAlignment="Left"
-                          SelectionChanged="CommitTimeModeComboBox_SelectionChanged" />
-                <TextBlock Text="{Binding SelectedCommitTimeMode.Description}"
-                           Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding SelectedCommitTimeMode.Example}"
-                           Style="{StaticResource TechnicalTextStyle}" TextWrapping="Wrap" />
-                <TextBlock Text="Applies everywhere. Hover a commit time for the exact local timestamp and offset."
-                           Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
-              </StackPanel>
-            </Border>
           </StackPanel>
         </ScrollViewer>
 
-        <ScrollViewer x:Name="IdentitySettingsPanel"
-                      Visibility="Collapsed"
-                      VerticalScrollBarVisibility="Auto">
+        <Grid x:Name="IdentitySettingsPanel" Visibility="Collapsed" RowDefinitions="*,Auto">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Padding="{StaticResource Padding.Page}"
-                      Spacing="{StaticResource Spacing.XL}"
+                      Spacing="{StaticResource Spacing.M}"
                       MaxWidth="760"
-                      HorizontalAlignment="Left">
+                      HorizontalAlignment="Stretch">
             <TextBlock Text="Identity" Style="{StaticResource TitleTextStyle}" />
+            <TextBlock Text="Repository-local Git configuration. Changes require Save."
+                       Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
 
             <TextBlock Text="Repository"
                        Style="{StaticResource SectionHeaderTextStyle}"
@@ -210,10 +228,6 @@
                 <TextBlock Text="{Binding StaleWarning}"
                            Style="{StaticResource SecondaryTextStyle}"
                            TextWrapping="Wrap" />
-                <Button Content="Discard changes and reload"
-                        Click="IdentityReload_Click"
-                        Style="{StaticResource CompactButtonStyle}"
-                        HorizontalAlignment="Left" />
               </StackPanel>
             </Border>
 
@@ -240,7 +254,7 @@
                   <TextBlock Grid.Row="2" Text="Origin" Style="{StaticResource SecondaryTextStyle}" />
                   <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding NameOriginDisplay}" Style="{StaticResource TechnicalTextStyle}" TextWrapping="Wrap" />
                 </Grid>
-                <TextBox Header="Name"
+                <TextBox Header="Repository override"
                          Text="{Binding NameText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                          PlaceholderText="{Binding NamePlaceholder}"
                          IsEnabled="{Binding CanEdit}"
@@ -273,7 +287,7 @@
                   <TextBlock Grid.Row="2" Text="Origin" Style="{StaticResource SecondaryTextStyle}" />
                   <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding EmailOriginDisplay}" Style="{StaticResource TechnicalTextStyle}" TextWrapping="Wrap" />
                 </Grid>
-                <TextBox Header="Email"
+                <TextBox Header="Repository override"
                          Text="{Binding EmailText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                          PlaceholderText="{Binding EmailPlaceholder}"
                          IsEnabled="{Binding CanEdit}"
@@ -300,24 +314,32 @@
                        TextWrapping="Wrap"
                        MaxWidth="680" />
 
-            <Button Content="Save for this repository"
-                    IsEnabled="{Binding CanSave}"
-                    Click="IdentitySave_Click"
-                    Style="{StaticResource CompactButtonStyle}"
-                    HorizontalAlignment="Left" />
           </StackPanel>
-        </ScrollViewer>
+          </ScrollViewer>
+          <Border Grid.Row="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                  BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0"
+                  Padding="{StaticResource Padding.Form}">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Spacing.M}">
+              <TextBlock Text="{Binding EditStatus}" TextWrapping="Wrap" VerticalAlignment="Center"
+                         Style="{StaticResource SecondaryTextStyle}" />
+              <Button Grid.Column="1" Content="Discard and reload" IsEnabled="{Binding IsDirty}"
+                      Click="IdentityReload_Click" Style="{StaticResource SecondaryActionButtonStyle}" />
+              <Button Grid.Column="2" Content="Save for this repository" IsEnabled="{Binding CanSave}"
+                      Click="IdentitySave_Click" Style="{StaticResource PrimaryActionButtonStyle}" />
+            </Grid>
+          </Border>
+        </Grid>
 
         <ScrollViewer x:Name="GitToolsSettingsPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-          <StackPanel Padding="{StaticResource Padding.Page}" Spacing="{StaticResource Spacing.XL}"
-                      MaxWidth="760" HorizontalAlignment="Left">
+          <StackPanel Padding="{StaticResource Padding.Page}" Spacing="{StaticResource Spacing.M}"
+                      MaxWidth="760" HorizontalAlignment="Stretch">
             <TextBlock Text="Git Tools" Style="{StaticResource TitleTextStyle}" />
-            <TextBlock Text="Git configuration remains the source of truth. Select a tool and scope, then Save."
+            <TextBlock Text="Git configuration remains the source of truth. Choose Global or This repository for each tool, then Save that tool."
                        Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" MaxWidth="680" />
             <TextBlock Text="{Binding Editor.StaleNotice}" Style="{StaticResource BodyStrongTextStyle}"
                        Visibility="{Binding Editor.IsStale, Converter={StaticResource BooleanToVisibilityConverter}}"
                        TextWrapping="Wrap" MaxWidth="680" />
-            <Button Content="Discard changes and reload" Click="GitToolsReload_Click"
+            <Button Content="Reload Git configuration" Click="GitToolsReload_Click"
                     Style="{StaticResource SecondaryActionButtonStyle}" HorizontalAlignment="Left" />
             <Border Style="{StaticResource FormCardStyle}" MaxWidth="680">
                <StackPanel Spacing="{StaticResource Spacing.M}">
@@ -343,7 +365,6 @@
                  </StackPanel>
                  <Expander Header="Advanced" HorizontalAlignment="Stretch">
                    <StackPanel Spacing="{StaticResource Spacing.M}" Padding="{StaticResource Padding.Form}">
-                     <TextBox Header="Editor command (core.editor)" Text="{Binding Editor.Value, Mode=TwoWay}" Style="{StaticResource TechnicalTextBoxStyle}" />
                      <TextBlock Text="Effective Git configuration" Style="{StaticResource BodyStrongTextStyle}" />
                      <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="{StaticResource Spacing.S}">
                        <TextBlock Text="Effective" Style="{StaticResource SecondaryTextStyle}" />
@@ -399,7 +420,6 @@
                  <Expander Header="Advanced" HorizontalAlignment="Stretch">
                    <StackPanel Spacing="{StaticResource Spacing.M}" Padding="{StaticResource Padding.Form}">
                      <TextBox Header="Tool name" Text="{Binding Diff.Value, Mode=TwoWay}" Style="{StaticResource TechnicalTextBoxStyle}" />
-               <TextBox Header="Explicit executable path" Text="{Binding Diff.Path, Mode=TwoWay}" Style="{StaticResource TechnicalTextBoxStyle}" />
                <TextBox Header="Custom Git command" Text="{Binding Diff.Command, Mode=TwoWay}" Style="{StaticResource TechnicalTextBoxStyle}" />
                <CheckBox Content="Trust exit code (unset when indeterminate)" IsThreeState="True"
                          IsChecked="{Binding Diff.TrustExitCode, Mode=TwoWay}" Style="{StaticResource CompactCheckBoxStyle}" />
@@ -459,7 +479,6 @@
                  <Expander Header="Advanced" HorizontalAlignment="Stretch">
                    <StackPanel Spacing="{StaticResource Spacing.M}" Padding="{StaticResource Padding.Form}">
                      <TextBox Header="Tool name" Text="{Binding Merge.Value, Mode=TwoWay}" Style="{StaticResource TechnicalTextBoxStyle}" />
-               <TextBox Header="Explicit executable path" Text="{Binding Merge.Path, Mode=TwoWay}" Style="{StaticResource TechnicalTextBoxStyle}" />
                <TextBox Header="Custom Git command" Text="{Binding Merge.Command, Mode=TwoWay}" Style="{StaticResource TechnicalTextBoxStyle}" />
                <CheckBox Content="Trust exit code (unset when indeterminate)" IsThreeState="True"
                          IsChecked="{Binding Merge.TrustExitCode, Mode=TwoWay}" Style="{StaticResource CompactCheckBoxStyle}" />
@@ -499,9 +518,9 @@
                       Visibility="Collapsed"
                       VerticalScrollBarVisibility="Auto">
           <StackPanel Padding="{StaticResource Padding.Page}"
-                      Spacing="{StaticResource Spacing.XL}"
+                      Spacing="{StaticResource Spacing.M}"
                       MaxWidth="760"
-                      HorizontalAlignment="Left">
+                      HorizontalAlignment="Stretch">
             <TextBlock Text="Diagnostics" Style="{StaticResource TitleTextStyle}" />
 
             <TextBlock Text="Git Console"

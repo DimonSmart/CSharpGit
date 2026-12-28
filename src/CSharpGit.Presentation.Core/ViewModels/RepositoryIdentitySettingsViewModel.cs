@@ -85,6 +85,9 @@ internal sealed class RepositoryIdentitySettingsViewModel : INotifyPropertyChang
     public bool IsNameDirty => IsFieldDirty(_nameText, _snapshot?.Name);
     public bool IsEmailDirty => IsFieldDirty(_emailText, _snapshot?.Email);
     public bool IsDirty => IsNameDirty || IsEmailDirty;
+    public string EditStatus => IsStale ? "Repository changed — discard edits to reload."
+        : IsDirty ? "Unsaved repository edits."
+        : HasRepository ? "No unsaved changes." : "No repository open.";
 
     public string? NameValidationMessage => ValidateName(_nameText);
     public string? EmailValidationMessage => ValidateEmail(_emailText);
@@ -435,6 +438,7 @@ internal sealed class RepositoryIdentitySettingsViewModel : INotifyPropertyChang
         Notify(nameof(IsNameDirty));
         Notify(nameof(IsEmailDirty));
         Notify(nameof(IsDirty));
+        Notify(nameof(EditStatus));
         Notify(nameof(NameValidationMessage));
         Notify(nameof(EmailValidationMessage));
         Notify(nameof(HasNameValidationError));

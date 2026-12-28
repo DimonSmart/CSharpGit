@@ -75,7 +75,7 @@ public sealed class PullUiContractTests
 
         Assert.Contains("PullStrategyComboBox", settings, StringComparison.Ordinal);
         Assert.Contains("ForcePullAutoStashToggle", settings, StringComparison.Ordinal);
-        Assert.Contains("_settings.Open(SettingsSection.General, focusPullStrategy: true)", mainSettings, StringComparison.Ordinal);
+        Assert.Contains("_settings.Open(SettingsSection.GitBehavior, focusPullStrategy: true)", mainSettings, StringComparison.Ordinal);
         Assert.Contains("_page?.SelectSection(section, focusPullStrategy)", controller, StringComparison.Ordinal);
         Assert.Contains("PullStrategyComboBox.StartBringIntoView()", settingsPage, StringComparison.Ordinal);
         Assert.Contains("PullStrategyComboBox.Focus(FocusState.Programmatic)", settingsPage, StringComparison.Ordinal);

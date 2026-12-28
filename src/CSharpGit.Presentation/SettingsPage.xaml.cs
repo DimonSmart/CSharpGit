@@ -10,6 +10,7 @@ namespace CSharpGit.Presentation;
 internal enum SettingsSection
 {
     General,
+    GitBehavior,
     Identity,
     GitTools,
     Diagnostics
@@ -20,6 +21,7 @@ public sealed partial class SettingsPage : Page
     private static readonly SettingsSection[] NavigationOrder =
     [
         SettingsSection.General,
+        SettingsSection.GitBehavior,
         SettingsSection.Identity,
         SettingsSection.GitTools,
         SettingsSection.Diagnostics
@@ -88,12 +90,12 @@ public sealed partial class SettingsPage : Page
 
     private void FocusPullStrategy()
     {
-        // Defer until the General panel is visible and the window has laid out.
+        // Defer until the Git behavior panel is visible and the window has laid out.
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (_settingsDetached || SelectedSection() != SettingsSection.General)
+            if (_settingsDetached || SelectedSection() != SettingsSection.GitBehavior)
                 return;
-            GeneralSettingsPanel.UpdateLayout();
+            GitBehaviorSettingsPanel.UpdateLayout();
             PullStrategyComboBox.StartBringIntoView();
             PullStrategyComboBox.Focus(FocusState.Programmatic);
         });
@@ -101,9 +103,13 @@ public sealed partial class SettingsPage : Page
 
     internal bool AllowSettingsWindowClose()
     {
-        if (!_gitToolsViewModel.HasUnsavedChanges) return true;
-        SettingsMessage.Title = "Unsaved Git Tools changes";
-        SettingsMessage.Message = "Save your changes, or use 'Discard changes and reload' before closing Settings.";
+        if (!_gitToolsViewModel.HasUnsavedChanges && !_identityViewModel.IsDirty) return true;
+        var section = _identityViewModel.IsDirty ? SettingsSection.Identity : SettingsSection.GitTools;
+        SelectSection(section);
+        SettingsMessage.Title = "Unsaved settings";
+        SettingsMessage.Message = section == SettingsSection.Identity
+            ? "Save the repository identity or discard the edits before closing Settings."
+            : "Save the changed Git tools or reload Git configuration before closing Settings.";
         SettingsMessage.Severity = InfoBarSeverity.Warning;
         SettingsMessage.IsOpen = true;
         return false;
@@ -121,6 +127,7 @@ public sealed partial class SettingsPage : Page
     private async void SettingsNavigation_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (GeneralSettingsPanel is null
+            || GitBehaviorSettingsPanel is null
             || IdentitySettingsPanel is null
             || GitToolsSettingsPanel is null
             || DiagnosticsSettingsPanel is null)
@@ -128,6 +135,7 @@ public sealed partial class SettingsPage : Page
 
         var section = SelectedSection();
         GeneralSettingsPanel.Visibility = section == SettingsSection.General ? Visibility.Visible : Visibility.Collapsed;
+        GitBehaviorSettingsPanel.Visibility = section == SettingsSection.GitBehavior ? Visibility.Visible : Visibility.Collapsed;
         IdentitySettingsPanel.Visibility = section == SettingsSection.Identity ? Visibility.Visible : Visibility.Collapsed;
         GitToolsSettingsPanel.Visibility = section == SettingsSection.GitTools ? Visibility.Visible : Visibility.Collapsed;
         DiagnosticsSettingsPanel.Visibility = section == SettingsSection.Diagnostics ? Visibility.Visible : Visibility.Collapsed;
@@ -271,8 +279,21 @@ public sealed partial class SettingsPage : Page
         SettingsMessage.IsOpen = false;
         try
         {
+            if (_gitToolsViewModel.HasUnsavedChanges)
+            {
+                var confirm = new ContentDialog
+                {
+                    XamlRoot = XamlRoot,
+                    Title = "Discard unsaved Git Tools changes?",
+                    Content = "Reload Git configuration and discard all unsaved tool edits.",
+                    PrimaryButtonText = "Discard and reload",
+                    CloseButtonText = "Cancel",
+                    DefaultButton = ContentDialogButton.Close
+                };
+                if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+            }
             if (await _gitToolsViewModel.RefreshAsync(_repositoryAccessor(), force: true, discard: true))
-                ShowSettingsSuccess("Git Tools", "Git configuration reloaded; unsaved changes discarded.");
+                ShowSettingsSuccess("Git Tools", "Git configuration reloaded.");
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
