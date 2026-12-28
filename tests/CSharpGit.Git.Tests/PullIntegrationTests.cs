@@ -143,6 +143,116 @@ public sealed class PullIntegrationTests : IDisposable
         Assert.True(result.HasUnmergedPaths);
     }
 
+    [Theory]
+    [InlineData("continue")]
+    [InlineData("abort")]
+    [InlineData("skip")]
+    public async Task OwnedPullRebaseCanFinishWithoutInvokingTerminalEditor(string action)
+    {
+        Commit(_local, "shared.txt", "local\n", "Local conflict");
+        Commit(_actor, "shared.txt", "remote\n", "Remote conflict");
+        Git(_actor, "push", "origin", "main");
+        Git(_local, "config", "core.editor", "false");
+        var before = GitOut(_local, "rev-parse", "HEAD");
+        var (repository, service) = await OpenAsync();
+
+        var pull = await service.PullAsync(repository, new PullOptions(PullStrategy.Rebase));
+        Assert.Equal(PullOutcome.NeedsAttention, pull.Outcome);
+        Assert.Equal(GitRebaseSupport.OrdinaryMode, GitRebaseSupport.ReadMode(repository));
+
+        // Use a new service instance just as after restarting the application.
+        var operations = GitTestServices.CreateRepositoryOperationService();
+        switch (action)
+        {
+            case "continue":
+                File.WriteAllText(Path.Combine(_local, "shared.txt"), "resolved\n");
+                Git(_local, "add", "shared.txt");
+                await operations.ContinueOperationAsync(repository);
+                Assert.Equal("Local conflict", GitOut(_local, "log", "-1", "--format=%s"));
+                Assert.Equal("resolved", File.ReadAllText(Path.Combine(_local, "shared.txt")).Trim());
+                break;
+            case "abort":
+                await operations.AbortOperationAsync(repository);
+                Assert.Equal(before, GitOut(_local, "rev-parse", "HEAD"));
+                break;
+            case "skip":
+                await operations.SkipOperationAsync(repository);
+                Assert.Equal(GitOut(_local, "rev-parse", "origin/main"), GitOut(_local, "rev-parse", "HEAD"));
+                break;
+        }
+
+        Assert.Equal(RepositoryOperation.None, GitOperationDetector.Detect(repository));
+        Assert.Null(GitRebaseSupport.ReadMode(repository));
+        Assert.False(Directory.Exists(GitRebaseSupport.DirectoryPath(repository)));
+        Assert.Empty(GitOut(_local, "status", "--porcelain"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OrdinaryRebaseOntoLocalBranchChecksSnapshotAndCanContinue(bool conflict)
+    {
+        Git(_local, "branch", "target");
+        Commit(_local, conflict ? "shared.txt" : "local.txt", "local\n", "Local commit");
+        var before = GitOut(_local, "rev-parse", "HEAD");
+        Git(_local, "switch", "target");
+        Commit(_local, conflict ? "shared.txt" : "target.txt", "target\n", "Target commit");
+        var targetHead = GitOut(_local, "rev-parse", "HEAD");
+        Git(_local, "switch", "main");
+        Git(_local, "config", "core.editor", "false");
+        var (repository, _) = await OpenAsync();
+        var operations = GitTestServices.CreateRepositoryOperationService();
+        var target = new GitBranch("target", targetHead);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => operations.RebaseOntoAsync(
+            repository, "main", targetHead, target));
+        Assert.Equal(before, GitOut(_local, "rev-parse", "HEAD"));
+
+        var result = await operations.RebaseOntoAsync(repository, "main", before, target);
+        if (conflict)
+        {
+            Assert.Equal(RebaseResultKind.Conflicts, result.Kind);
+            Assert.Equal(GitRebaseSupport.OrdinaryMode, GitRebaseSupport.ReadMode(repository));
+            var state = await GitTestServices.CreateRepositoryStateService().ReadAsync(repository);
+            var file = Assert.Single(state.CurrentOperation.Conflicts);
+            Assert.Contains("replayed commit", file.CurrentLocalLabel);
+            Assert.Contains("rebased HEAD", file.IncomingRemoteLabel);
+            File.WriteAllText(Path.Combine(_local, "shared.txt"), "resolved\n");
+            Git(_local, "add", "shared.txt");
+            await operations.ContinueOperationAsync(repository);
+        }
+        else Assert.Equal(RebaseResultKind.Completed, result.Kind);
+
+        Assert.Equal("main", GitOut(_local, "branch", "--show-current"));
+        Assert.Equal(targetHead, GitOut(_local, "rev-parse", "HEAD^"));
+        Assert.Equal("Local commit", GitOut(_local, "log", "-1", "--format=%s"));
+        Assert.Equal(targetHead, GitOut(_local, "rev-parse", "target"));
+        Assert.Null(GitRebaseSupport.ReadMode(repository));
+    }
+
+    [Fact]
+    public async Task ExternalRebaseAfterAbortingOwnedPullDoesNotInheritEditorMode()
+    {
+        Commit(_local, "shared.txt", "local\n", "Local conflict");
+        Commit(_actor, "shared.txt", "remote\n", "Remote conflict");
+        Git(_actor, "push", "origin", "main");
+        Git(_local, "config", "core.editor", "false");
+        var (repository, service) = await OpenAsync();
+        Assert.Equal(PullOutcome.NeedsAttention, (await service.PullAsync(repository,
+            new PullOptions(PullStrategy.Rebase))).Outcome);
+        Assert.Equal(GitRebaseSupport.OrdinaryMode, GitRebaseSupport.ReadMode(repository));
+
+        Git(_local, "rebase", "--abort");
+        Assert.False(TryGit(_local, "rebase", "origin/main"));
+        Assert.Null(GitRebaseSupport.ReadMode(repository));
+        File.WriteAllText(Path.Combine(_local, "shared.txt"), "resolved\n");
+        Git(_local, "add", "shared.txt");
+        var operations = GitTestServices.CreateRepositoryOperationService();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => operations.ContinueOperationAsync(repository));
+        Assert.Equal(RepositoryOperation.Rebase, GitOperationDetector.Detect(repository));
+        await operations.AbortOperationAsync(repository);
+    }
+
     [Fact]
     public async Task AutostashApplyConflictsDoNotInventMergeOrRebaseContinuation()
     {

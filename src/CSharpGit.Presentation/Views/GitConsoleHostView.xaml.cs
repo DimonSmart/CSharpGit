@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using CSharpGit.Presentation.ViewModels;
 using System.Globalization;
 using CSharpGit.Application.Abstractions;
 using CSharpGit.Infrastructure;
@@ -28,6 +30,9 @@ public sealed partial class GitConsoleHostView : UserControl
     private bool _configured;
     private bool _shutdown;
     private bool _open;
+    private RepositoryOperationsViewModel? _operations;
+    private Func<string?>? _repositoryPath;
+    private Guid? _autoOpenedIntegrationError;
     private double _lastHeight = LoadSavedHeight();
     private double? _dragPointerY;
     private double _dragInitialHeight;
@@ -40,7 +45,8 @@ public sealed partial class GitConsoleHostView : UserControl
     internal void Configure(IGitCommandActivitySource source,
         IAppSettingsService settings, UIElement shortcutRoot,
         Func<GitCommandActivityChangedEventArgs, bool> routeFeedback,
-        Action renderFeedback, Func<bool> modalVisible)
+        Action renderFeedback, Func<bool> modalVisible,
+        RepositoryOperationsViewModel operations, Func<string?> repositoryPath)
     {
         if (_configured || _shutdown) return;
         _configured = true;
@@ -50,6 +56,9 @@ public sealed partial class GitConsoleHostView : UserControl
         _routeFeedback = routeFeedback ?? throw new ArgumentNullException(nameof(routeFeedback));
         _renderFeedback = renderFeedback ?? throw new ArgumentNullException(nameof(renderFeedback));
         _modalVisible = modalVisible ?? throw new ArgumentNullException(nameof(modalVisible));
+        _operations = operations ?? throw new ArgumentNullException(nameof(operations));
+        _repositoryPath = repositoryPath ?? throw new ArgumentNullException(nameof(repositoryPath));
+        _operations.PropertyChanged += RepositoryOperations_PropertyChanged;
         ConsoleView.SetActivityResolver(source.Get);
         ConsoleView.CloseRequested += ConsoleView_CloseRequested;
         ConsoleView.FilterChanged += ConsoleView_FilterChanged;
@@ -98,8 +107,47 @@ public sealed partial class GitConsoleHostView : UserControl
                 && e.ChangeKind == GitCommandActivityChangeKind.Started)
             || (_settings.GitConsoleAutoOpenMode == GitConsoleAutoOpenMode.OnErrors
                 && activity.Status == GitCommandStatus.Failed);
-        if (shouldOpen && !compactServed)
+        var expectedIntegrationPause = _settings.GitConsoleAutoOpenMode == GitConsoleAutoOpenMode.OnErrors
+            && activity.Status == GitCommandStatus.Failed && IsIntegration(activity) && IsCurrentRepository(activity);
+        if (shouldOpen && !compactServed && !(expectedIntegrationPause && _operations?.HasUnmergedPaths == true))
+        {
+            var wasOpen = _open;
             Open(activity.Id, manualOpen: false);
+            if (!wasOpen && expectedIntegrationPause)
+                _autoOpenedIntegrationError = activity.Id;
+        }
+        else if (_open && activity.Status == GitCommandStatus.Succeeded && IsIntegration(activity)
+            && ConsoleView.SelectedActivity is { Status: GitCommandStatus.Failed } failed
+            && IsIntegration(failed) && IsCurrentRepository(activity) && IsCurrentRepository(failed))
+        {
+            // The latest successful continuation is the current operation result.
+            // Earlier failed steps remain available in the command list.
+            ConsoleView.SelectActivity(activity.Id);
+        }
+    }
+
+    private static bool IsIntegration(GitCommandActivity activity) =>
+        activity.CommandKind == GitCommandKind.User
+        && activity.Arguments.FirstOrDefault() is "merge" or "pull" or "rebase" or "cherry-pick" or "revert";
+
+    private bool IsCurrentRepository(GitCommandActivity activity) =>
+        string.Equals(activity.WorkingDirectory, _repositoryPath?.Invoke(),
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    private void RepositoryOperations_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(RepositoryOperationsViewModel.HasUnmergedPaths)) return;
+        if (DispatcherQueue.HasThreadAccess) DismissExpectedConflictConsole();
+        else DispatcherQueue.TryEnqueue(DismissExpectedConflictConsole);
+    }
+
+    private void DismissExpectedConflictConsole()
+    {
+        if (!_shutdown && _open && _operations?.HasUnmergedPaths == true
+            && _settings?.GitConsoleAutoOpenMode == GitConsoleAutoOpenMode.OnErrors
+            && _autoOpenedIntegrationError is { } id
+            && ConsoleView.SelectedActivity is { } activity && activity.Id == id && IsCurrentRepository(activity))
+            Close();
     }
 
     private bool ShouldUpdateStatus(GitCommandActivityChangedEventArgs e)
@@ -144,6 +192,7 @@ public sealed partial class GitConsoleHostView : UserControl
     internal void Open(Guid? preferredSelection, bool manualOpen)
     {
         if (_shutdown || !_configured || _activitySource is null) return;
+        if (manualOpen) _autoOpenedIntegrationError = null;
         if (_open)
         {
             if (preferredSelection is { } alreadyOpenId)
@@ -182,6 +231,7 @@ public sealed partial class GitConsoleHostView : UserControl
         if (HostLayout.RowDefinitions[1].ActualHeight >= 140)
             _lastHeight = HostLayout.RowDefinitions[1].ActualHeight;
         _open = false;
+        _autoOpenedIntegrationError = null;
         ConsoleView.SetActive(false);
         ConsoleView.Visibility = Visibility.Collapsed;
         HeightDragHandle.Visibility = Visibility.Collapsed;
@@ -282,6 +332,10 @@ public sealed partial class GitConsoleHostView : UserControl
             _activitySource.Changed -= ActivitySource_Changed;
         if (_shortcutRoot is not null)
             _shortcutRoot.KeyDown -= ShortcutRoot_KeyDown;
+        if (_operations is not null)
+            _operations.PropertyChanged -= RepositoryOperations_PropertyChanged;
+        _operations = null;
+        _repositoryPath = null;
         ConsoleView.CloseRequested -= ConsoleView_CloseRequested;
         ConsoleView.FilterChanged -= ConsoleView_FilterChanged;
         CommandStatus.GitCommandStatusClicked -= CommandStatus_Clicked;

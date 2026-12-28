@@ -291,6 +291,8 @@ internal sealed class GitRepositoryCommandRunner
     internal static RepositoryOpenException CreateCommandFailure(GitCommandResult result)
     {
         var error = result.StandardError.Trim();
+        if (string.IsNullOrWhiteSpace(error))
+            error = result.StandardOutput.Trim();
         var detail = string.IsNullOrWhiteSpace(error)
             ? "Git returned no diagnostic message."
             : error;

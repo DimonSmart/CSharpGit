@@ -140,7 +140,11 @@ public sealed class SelectedCommitActionsContractTests
 
         Assert.Contains("<x:Double x:Key=\"ContentDialogMaxWidth\">1200</x:Double>", appXaml);
         Assert.Contains("<x:Double x:Key=\"SimpleContentDialogMaxWidth\">1200</x:Double>", appXaml);
-        Assert.Contains("sender.XamlRoot?.Size", dialogs);
+        Assert.Contains("_page.XamlRoot?.Size", dialogs);
+        Assert.True(dialogs.IndexOf("editor.Height = editorHeight", StringComparison.Ordinal)
+                    < dialogs.IndexOf("result = await ShowAsync(dialog)", StringComparison.Ordinal));
+        Assert.Contains("PrimaryButtonClick += Dialog_PrimaryButtonClick", dialogs);
+        Assert.Contains("submittedTodo ?? editor.Text", dialogs);
         Assert.DoesNotContain("ActualWidth - 96d", dialogs);
         Assert.DoesNotContain("ActualHeight - 220d", dialogs);
 

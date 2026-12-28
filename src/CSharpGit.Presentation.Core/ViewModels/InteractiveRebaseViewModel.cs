@@ -32,6 +32,7 @@ public sealed class InteractiveRebaseViewModel : INotifyPropertyChanged, IDispos
     private CancellationTokenSource? _prepareCancellation;
     private InteractiveRebaseTodo? _preparedTodo;
     private string _rebaseOnto = string.Empty;
+    private string _rebaseDescription = string.Empty;
     private string _rebaseTodoText = string.Empty;
     private int _disposed;
 
@@ -56,6 +57,17 @@ public sealed class InteractiveRebaseViewModel : INotifyPropertyChanged, IDispos
         {
             if (string.Equals(_rebaseOnto, value, StringComparison.Ordinal)) return;
             _rebaseOnto = value;
+            Notify();
+        }
+    }
+
+    public string RebaseDescription
+    {
+        get => _rebaseDescription;
+        private set
+        {
+            if (string.Equals(_rebaseDescription, value, StringComparison.Ordinal)) return;
+            _rebaseDescription = value;
             Notify();
         }
     }
@@ -126,6 +138,11 @@ public sealed class InteractiveRebaseViewModel : INotifyPropertyChanged, IDispos
 
             _preparedTodo = todo;
             RebaseOnto = todo.Onto;
+            var branch = todo.SourceSnapshot.ExpectedHeadReference;
+            const string heads = "refs/heads/";
+            if (branch?.StartsWith(heads, StringComparison.Ordinal) == true)
+                branch = branch[heads.Length..];
+            RebaseDescription = $"Rebase {branch ?? "current branch"} onto {todo.Onto[..Math.Min(10, todo.Onto.Length)]}";
             RebaseTodoText = todo.TodoText;
             return true;
         }
@@ -241,6 +258,7 @@ public sealed class InteractiveRebaseViewModel : INotifyPropertyChanged, IDispos
     {
         _preparedTodo = null;
         RebaseOnto = string.Empty;
+        RebaseDescription = string.Empty;
         RebaseTodoText = string.Empty;
 
         if (!cancelPreparation)

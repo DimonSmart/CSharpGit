@@ -355,7 +355,8 @@ internal sealed partial class WindowWorkspaceComposition
             _gitCommandActivitySource, _gitConsoleSettings, RootLayout,
             _feedback.RouteGitCommandFeedback,
             _feedback.RenderGitCommandFeedback,
-            () => GitCommandFeedbackModalHost.Visibility == Visibility.Visible);
+            () => GitCommandFeedbackModalHost.Visibility == Visibility.Visible,
+            _viewModel.RepositoryOperations, () => _viewModel.Repository?.WorkingDirectory);
         _worktrees.Initialize();
         _keyboardShortcuts = new Workflows.WorkspaceKeyboardController(
             RootLayout, () => IsShuttingDown,

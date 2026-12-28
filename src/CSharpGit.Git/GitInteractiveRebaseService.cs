@@ -7,9 +7,6 @@ namespace CSharpGit.Git;
 
 internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
 {
-    private const string ManagedRebaseMode = "managed";
-    private const string RawRebaseMode = "raw";
-    private const string RebaseModeFileName = "mode";
 
     private readonly GitRepositoryCommandRunner _runner;
     private readonly GitRepositoryStateService _stateService;
@@ -189,11 +186,9 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
             todo.SourceSnapshot,
             cancellationToken);
 
-        var supportDirectory = Path.Combine(
-            repository.GitDirectory,
-            "csharpgit-rebase");
+        var supportDirectory = GitRebaseSupport.DirectoryPath(repository);
 
-        CleanupRebaseSupportDirectory(repository);
+        GitRebaseSupport.Cleanup(repository);
         try
         {
             Directory.CreateDirectory(supportDirectory);
@@ -215,9 +210,9 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
                 sequenceEditor,
                 todoPath,
                 cancellationToken);
-            await WriteRebaseModeAsync(
+            await GitRebaseSupport.WriteInteractiveModeAsync(
                 supportDirectory,
-                RawRebaseMode,
+                GitRebaseSupport.RawMode,
                 cancellationToken);
 
             var result = await RunRebaseCommandAsync(
@@ -234,7 +229,7 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
 
             if (GitOperationDetector.Detect(repository)
                 != RepositoryOperation.Rebase)
-                CleanupRebaseSupportDirectory(repository);
+                GitRebaseSupport.Cleanup(repository);
 
             return result;
         }
@@ -242,7 +237,7 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
         {
             if (GitOperationDetector.Detect(repository)
                 != RepositoryOperation.Rebase)
-                CleanupRebaseSupportDirectory(repository);
+                GitRebaseSupport.Cleanup(repository);
             throw;
         }
     }
@@ -292,11 +287,9 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
             plan.SourceSnapshot,
             cancellationToken);
 
-        var supportDirectory = Path.Combine(
-            repository.GitDirectory,
-            "csharpgit-rebase");
+        var supportDirectory = GitRebaseSupport.DirectoryPath(repository);
 
-        CleanupRebaseSupportDirectory(repository);
+        GitRebaseSupport.Cleanup(repository);
         try
         {
             Directory.CreateDirectory(supportDirectory);
@@ -326,9 +319,9 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
             await WriteNoOpEditorAsync(
                 messageEditor,
                 cancellationToken);
-            await WriteRebaseModeAsync(
+            await GitRebaseSupport.WriteInteractiveModeAsync(
                 supportDirectory,
-                ManagedRebaseMode,
+                GitRebaseSupport.ManagedMode,
                 cancellationToken);
 
             var environment = new Dictionary<string, string?>
@@ -348,7 +341,7 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
 
             if (GitOperationDetector.Detect(repository)
                 != RepositoryOperation.Rebase)
-                CleanupRebaseSupportDirectory(repository);
+                GitRebaseSupport.Cleanup(repository);
 
             return result;
         }
@@ -356,7 +349,7 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
         {
             if (GitOperationDetector.Detect(repository)
                 != RepositoryOperation.Rebase)
-                CleanupRebaseSupportDirectory(repository);
+                GitRebaseSupport.Cleanup(repository);
             throw;
         }
     }
@@ -378,32 +371,27 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
         Repository repository,
         CancellationToken cancellationToken = default)
     {
-        var mode = ReadRebaseMode(repository);
+        var mode = GitRebaseSupport.ReadMode(repository);
         await _runner.RunMutationAsync(
             repository,
             cancellationToken,
             "rebase",
             "--abort");
 
-        if (IsCSharpGitRebaseMode(mode))
-            CleanupRebaseSupportDirectory(repository);
+        if (GitRebaseSupport.IsOwned(mode))
+            GitRebaseSupport.Cleanup(repository);
     }
 
     private async Task<RebaseResult> ContinueRebaseCoreAsync(
         Repository repository,
         CancellationToken cancellationToken)
     {
-        var mode = ReadRebaseMode(repository);
+        var mode = GitRebaseSupport.ReadMode(repository);
         var environment = new Dictionary<string, string?>();
 
-        if (string.Equals(
-                mode,
-                ManagedRebaseMode,
-                StringComparison.Ordinal))
+        if (GitRebaseSupport.UseNoOpEditor(mode))
         {
-            var supportDirectory = Path.Combine(
-                repository.GitDirectory,
-                "csharpgit-rebase");
+            var supportDirectory = GitRebaseSupport.DirectoryPath(repository);
             Directory.CreateDirectory(supportDirectory);
 
             var messageEditor = Path.Combine(
@@ -421,17 +409,14 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
             repository,
             environment,
             cancellationToken,
-            preserveGitEditor: !string.Equals(
-                mode,
-                ManagedRebaseMode,
-                StringComparison.Ordinal),
+            preserveGitEditor: !GitRebaseSupport.UseNoOpEditor(mode),
             "rebase",
             "--continue");
 
         if (GitOperationDetector.Detect(repository)
                 != RepositoryOperation.Rebase
-            && IsCSharpGitRebaseMode(mode))
-            CleanupRebaseSupportDirectory(repository);
+            && GitRebaseSupport.IsOwned(mode))
+            GitRebaseSupport.Cleanup(repository);
 
         return result;
     }
@@ -461,72 +446,20 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
                     GitCommandKind.User,
                     arguments);
 
-            return await ClassifyRebaseResultAsync(
-                repository,
+            return await GitRebaseSupport.ClassifyResultAsync(
+                _stateService, repository,
                 commandSucceeded: true,
                 output,
                 cancellationToken);
         }
         catch (RepositoryOpenException exception)
         {
-            return await ClassifyRebaseResultAsync(
-                repository,
+            return await GitRebaseSupport.ClassifyResultAsync(
+                _stateService, repository,
                 commandSucceeded: false,
                 exception.Message,
                 cancellationToken);
         }
-    }
-
-    private async Task<RebaseResult> ClassifyRebaseResultAsync(
-        Repository repository,
-        bool commandSucceeded,
-        string? diagnostic,
-        CancellationToken cancellationToken)
-    {
-        var state = await _stateService.ReadAsync(
-            repository,
-            cancellationToken);
-
-        if (state.Operation != RepositoryOperation.Rebase)
-        {
-            return new RebaseResult(
-                commandSucceeded
-                    ? RebaseResultKind.Completed
-                    : RebaseResultKind.Failed,
-                commandSucceeded
-                    ? "Interactive rebase completed successfully."
-                    : diagnostic ?? "Interactive rebase failed.");
-        }
-
-        var hasConflicts = state.Changes.Any(change => change.IsConflicted);
-        if (hasConflicts)
-        {
-            var conflictMessage = !string.IsNullOrWhiteSpace(diagnostic)
-                ? diagnostic.Trim()
-                : "Interactive rebase stopped because of conflicts.";
-            return new RebaseResult(RebaseResultKind.Conflicts, conflictMessage);
-        }
-
-        if (!commandSucceeded)
-        {
-            var failureDiagnostic = !string.IsNullOrWhiteSpace(diagnostic)
-                ? diagnostic.Trim()
-                : "Git command failed.";
-            return new RebaseResult(
-                RebaseResultKind.Failed,
-                "Interactive rebase stopped because a command failed."
-                + Environment.NewLine
-                + Environment.NewLine
-                + failureDiagnostic
-                + Environment.NewLine
-                + Environment.NewLine
-                + "Fix the problem and Continue, or Abort the rebase.");
-        }
-
-        var pauseMessage = !string.IsNullOrWhiteSpace(diagnostic)
-            ? diagnostic.Trim()
-            : "Interactive rebase is paused. Complete the requested Git step, then Continue or Abort.";
-        return new RebaseResult(RebaseResultKind.Paused, pauseMessage);
     }
 
     private async Task<InteractiveRebasePlan> BuildInteractiveRebasePlanAsync(
@@ -822,56 +755,6 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
             cancellationToken);
     }
 
-    private static async Task WriteRebaseModeAsync(
-        string supportDirectory,
-        string mode,
-        CancellationToken cancellationToken)
-    {
-        await File.WriteAllTextAsync(
-            Path.Combine(
-                supportDirectory,
-                RebaseModeFileName),
-            mode + Environment.NewLine,
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-            cancellationToken);
-    }
-
-    private static string? ReadRebaseMode(Repository repository)
-    {
-        var path = Path.Combine(
-            repository.GitDirectory,
-            "csharpgit-rebase",
-            RebaseModeFileName);
-        if (!File.Exists(path))
-            return null;
-
-        try
-        {
-            var mode = File.ReadAllText(path).Trim();
-            return IsCSharpGitRebaseMode(mode)
-                ? mode
-                : null;
-        }
-        catch (IOException)
-        {
-            return null;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
-
-    private static bool IsCSharpGitRebaseMode(string? mode) =>
-        string.Equals(
-            mode,
-            ManagedRebaseMode,
-            StringComparison.Ordinal)
-        || string.Equals(
-            mode,
-            RawRebaseMode,
-            StringComparison.Ordinal);
-
     private static async Task WriteSequenceEditorAsync(
         string scriptPath,
         string todoPath,
@@ -916,27 +799,6 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
                 UnixFileMode.UserRead
                 | UnixFileMode.UserWrite
                 | UnixFileMode.UserExecute);
-        }
-    }
-
-    private static void CleanupRebaseSupportDirectory(
-        Repository repository)
-    {
-        var path = Path.Combine(
-            repository.GitDirectory,
-            "csharpgit-rebase");
-
-        if (!Directory.Exists(path)) return;
-
-        try
-        {
-            Directory.Delete(path, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
         }
     }
 

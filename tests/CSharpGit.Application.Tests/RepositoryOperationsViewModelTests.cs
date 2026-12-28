@@ -80,7 +80,8 @@ public sealed class RepositoryOperationsViewModelTests
                 CanSkip: true),
             [new GitBranch("main", "1", true), new GitBranch("feature/a", "2")]);
 
-        Assert.True(viewModel.ContinueOperationCommand.CanExecute(null));
+        Assert.False(viewModel.ContinueOperationCommand.CanExecute(null));
+        Assert.Equal("1 of 1 conflicts need resolution", viewModel.ConflictProgress);
         Assert.False(viewModel.AbortOperationCommand.CanExecute(null));
         Assert.True(viewModel.SkipOperationCommand.CanExecute(null));
         Assert.True(viewModel.OpenConflictCommand.CanExecute(null));
@@ -173,6 +174,23 @@ public sealed class RepositoryOperationsViewModelTests
             ],
             externalTools.Calls);
         Assert.Equal(7, context.MutationLifecycleCalls);
+    }
+
+    [Fact]
+    public void ContinueBecomesAvailableOnlyAfterIndexConflictsAreResolved()
+    {
+        var viewModel = CreateViewModel(new FakeContext { Repository = Repository("repo") },
+            out _, out _, out _, out _);
+        var conflict = Conflict("settings.txt");
+        void Apply(ConflictFile value) => viewModel.ApplyRepositoryState(RepositoryOperation.Rebase,
+            new RepositoryOperationState(RepositoryOperation.Rebase, [value], true, true, true), []);
+
+        Apply(conflict);
+        Assert.False(viewModel.ContinueOperationCommand.CanExecute(null));
+        Assert.Contains("stage", viewModel.ContinueHint);
+        Apply(conflict with { IsResolved = true });
+        Assert.True(viewModel.ContinueOperationCommand.CanExecute(null));
+        Assert.Equal("0 of 1 conflicts need resolution", viewModel.ConflictProgress);
     }
 
     [Fact]
@@ -380,6 +398,13 @@ public sealed class RepositoryOperationsViewModelTests
     private sealed class FakeRepositoryOperationService : IRepositoryOperationService
     {
         public List<string> Calls { get; } = [];
+
+        public Task<RebaseResult> RebaseOntoAsync(Repository repository, string expectedBranch, string expectedHead,
+            GitBranch target, CancellationToken cancellationToken = default)
+        {
+            Calls.Add($"rebase:{expectedBranch}:{expectedHead}:{target.Name}:{target.Commit}");
+            return Task.FromResult(new RebaseResult(RebaseResultKind.Completed, "Rebase completed."));
+        }
 
         public Task ContinueOperationAsync(
             Repository repository,

@@ -157,13 +157,16 @@ internal sealed partial class GitRepositorySyncService : IRepositorySyncService
         GitCommandResult execution;
         try
         {
-            execution = await _runner.RunForResultAsync(
+            Task<GitCommandResult> RunPull() => _runner.RunForResultAsync(
                 repository.WorkingDirectory,
                 "Pull",
                 GitCommandKind.User,
                 cancellationToken,
                 new Dictionary<string, string?> { ["GIT_MERGE_AUTOEDIT"] = "no" },
                 arguments);
+            execution = options.Strategy == PullStrategy.Rebase
+                ? await GitRebaseSupport.RunOrdinaryAsync(repository, RunPull)
+                : await RunPull();
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

@@ -112,6 +112,8 @@ internal sealed class GitRepositoryStateService : IRepositoryStateService
             repository,
             operation,
             status.Changes,
+            references,
+            status.HeadCommit,
             cancellationToken);
 
         var localDefaultRemoteBranch = ResolveLocalDefaultRemoteBranch(
@@ -169,6 +171,8 @@ internal sealed class GitRepositoryStateService : IRepositoryStateService
         Repository repository,
         RepositoryOperation operation,
         IReadOnlyList<WorkingTreeChange> changes,
+        GitReferences references,
+        string? headCommit,
         CancellationToken cancellationToken)
     {
         // Autostash conflicts may leave unmerged paths without a merge/rebase.
@@ -191,6 +195,7 @@ internal sealed class GitRepositoryStateService : IRepositoryStateService
 
         var changesByPath = changes.ToDictionary(change => change.Path, StringComparer.Ordinal);
         var conflicts = new List<ConflictFile>();
+        var labels = DescribeConflictSides(repository, operation, references, headCommit);
 
         foreach (var path in knownPaths.Order(StringComparer.Ordinal))
         {
@@ -212,10 +217,6 @@ internal sealed class GitRepositoryStateService : IRepositoryStateService
                             ? ConflictKind.DeleteModify
                             : ConflictKind.Textual;
 
-            var labels = operation == RepositoryOperation.Rebase
-                ? ("Current/local (replayed commit)", "Incoming/remote (rebase base)")
-                : ("Current/local", "Incoming/remote");
-
             conflicts.Add(new ConflictFile(
                 path,
                 kind,
@@ -236,6 +237,48 @@ internal sealed class GitRepositoryStateService : IRepositoryStateService
             operation is RepositoryOperation.Merge or RepositoryOperation.Rebase or RepositoryOperation.CherryPick or RepositoryOperation.Revert,
             operation is RepositoryOperation.Merge or RepositoryOperation.Rebase or RepositoryOperation.CherryPick or RepositoryOperation.Revert,
             operation is RepositoryOperation.Rebase or RepositoryOperation.CherryPick or RepositoryOperation.Revert);
+    }
+
+    private static (string Current, string Incoming) DescribeConflictSides(
+        Repository repository, RepositoryOperation operation, GitReferences references, string? headCommit)
+    {
+        static string? ReadCommit(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return null;
+                var hash = File.ReadAllText(path).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+                return hash is { Length: 40 or 64 } && hash.All(Uri.IsHexDigit) ? hash : null;
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+
+        string Short(string? hash, string fallback)
+        {
+            if (string.IsNullOrEmpty(hash)) return fallback;
+            var names = references.LocalBranches.Concat(references.RemoteBranches)
+                .Where(branch => string.Equals(branch.Commit, hash, StringComparison.Ordinal))
+                .Select(branch => branch.Name).Distinct(StringComparer.Ordinal).ToArray();
+            return names.Length == 1 ? names[0] : hash[..Math.Min(10, hash.Length)];
+        }
+
+        if (operation == RepositoryOperation.Rebase)
+        {
+            // Ours is the rebased-so-far HEAD; theirs is the commit being replayed.
+            // The conflict service already maps these to CurrentLocal and IncomingRemote.
+            var replayed = ReadCommit(Path.Combine(repository.GitDirectory, "REBASE_HEAD"));
+            return ($"Use replayed commit ({Short(replayed, "local")})",
+                $"Use rebased HEAD ({Short(headCommit, "base")})");
+        }
+        if (operation == RepositoryOperation.Merge)
+        {
+            var current = references.LocalBranches.FirstOrDefault(branch => branch.IsCurrent)?.Name
+                ?? Short(headCommit, "current");
+            var incoming = ReadCommit(Path.Combine(repository.GitDirectory, "MERGE_HEAD"));
+            return ($"Use {current}", $"Use {Short(incoming, "incoming version")}");
+        }
+        return ("Use current version", "Use incoming version");
     }
 
     private async Task<bool> IsBinaryConflictAsync(
