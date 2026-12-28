@@ -84,30 +84,42 @@ internal sealed class PageDialogController(Page page, OpenRepositoryViewModel vi
         void Dialog_Opened(ContentDialog sender, ContentDialogOpenedEventArgs args) =>
             editor.FocusEditor();
 
+        // A wide, multiline editor uses explicit in-content actions rather than
+        // the platform dialog footer (whose pointer activation fails on Skia).
+        var buttons = ((Panel)dialog.Content).Children.OfType<StackPanel>()
+            .SelectMany(panel => panel.Children.OfType<Button>()).ToArray();
+        var start = buttons.Single(button => button.Name == "StartInteractiveRebaseButton");
+        var cancel = buttons.Single(button => button.Name == "CancelInteractiveRebaseButton");
+        start.IsEnabled = true;
         string? submittedTodo = null;
-        void Dialog_PrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args) =>
+        void Start_Click(object sender, RoutedEventArgs args)
+        {
             submittedTodo = editor.Text;
+            dialog.Hide();
+        }
+
+        void Cancel_Click(object sender, RoutedEventArgs args) => dialog.Hide();
 
         var repository = _viewModel.Repository;
         dialog.Opened += Dialog_Opened;
-        dialog.PrimaryButtonClick += Dialog_PrimaryButtonClick;
-        ContentDialogResult result;
+        start.Click += Start_Click;
+        cancel.Click += Cancel_Click;
         try
         {
-            result = await ShowAsync(dialog);
+            await ShowAsync(dialog);
         }
         finally
         {
             dialog.Opened -= Dialog_Opened;
-            dialog.PrimaryButtonClick -= Dialog_PrimaryButtonClick;
+            start.Click -= Start_Click;
+            cancel.Click -= Cancel_Click;
         }
 
-        if (result != ContentDialogResult.Primary || _isShuttingDown()
+        if (submittedTodo is null || _isShuttingDown()
             || !ReferenceEquals(repository, _viewModel.Repository))
             return;
 
-        // Don't look for an editor in a popup's visual tree after it closes.
-        await _viewModel.InteractiveRebase.StartPreparedInteractiveRebaseAsync(submittedTodo ?? editor.Text);
+        await _viewModel.InteractiveRebase.StartPreparedInteractiveRebaseAsync(submittedTodo);
     }
 
     internal static T? FindNamedDescendant<T>(DependencyObject root, string name)

@@ -581,7 +581,7 @@ public sealed class PresentationArchitectureGuardrailTests
         Assert.DoesNotContain("AbortRebaseCommand", openRepository, StringComparison.Ordinal);
 
         Assert.Contains("DataContext=\"{Binding RepositoryOperations}\"", mainXaml, StringComparison.Ordinal);
-        Assert.Contains("Text=\"{Binding InteractiveRebase.RebaseOnto}\"", mainXaml, StringComparison.Ordinal);
+        Assert.Contains("Text=\"{Binding InteractiveRebase.RebaseDescription}\"", mainXaml, StringComparison.Ordinal);
         Assert.Contains("Text=\"{Binding InteractiveRebase.RebaseTodoText, Mode=TwoWay}\"", mainXaml, StringComparison.Ordinal);
         Assert.Contains("OperationDisplay", operationBanner, StringComparison.Ordinal);
         Assert.Contains("ContinueOperationCommand", operationBanner, StringComparison.Ordinal);
