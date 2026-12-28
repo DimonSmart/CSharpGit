@@ -133,21 +133,25 @@ private readonly GitRepositoryCommandRunner _runner;
 
         if (change.IndexStatus == '?')
         {
-            var fullPath = GitPathValidator.ResolveSafeWorkingTreePath(
-                repository,
-                change.Path);
-            if (File.Exists(fullPath)) File.Delete(fullPath);
+            await DeleteUntrackedPathAsync(repository, change.Path, cancellationToken);
             return;
         }
 
         if (change.WorkingTreeStatus == 'R'
             && change.OriginalPath is not null)
         {
-            var renamedPath = GitPathValidator.ResolveSafeWorkingTreePath(
-                repository,
-                change.Path);
-            if (File.Exists(renamedPath)) File.Delete(renamedPath);
+            // A case-only rename can refer to the same physical file on an
+            // insensitive filesystem. Restoring then deleting that alias would
+            // remove the restored file. Refuse ambiguous/stale snapshots.
+            var originalPath = GitPathValidator.ResolveSafeWorkingTreePath(repository, change.OriginalPath);
+            var destinationPath = GitPathValidator.ResolveSafeWorkingTreePath(repository, change.Path);
+            if (string.Equals(originalPath, destinationPath, StringComparison.OrdinalIgnoreCase)
+                && File.Exists(originalPath))
+                throw new InvalidOperationException("The rename paths may refer to the same file. Refresh before discarding.");
 
+            // Validate before restoring, then revalidate immediately before deleting.
+            // If restore fails, leave the rename destination intact.
+            await EnsureUntrackedDeletionPathAsync(repository, change.Path, cancellationToken);
             await _runner.RunMutationAsync(
                 repository,
                 cancellationToken,
@@ -155,6 +159,7 @@ private readonly GitRepositoryCommandRunner _runner;
                 "--worktree",
                 "--",
                 GitPathValidator.LiteralPathspec(change.OriginalPath));
+            await DeleteUntrackedPathAsync(repository, change.Path, cancellationToken);
             return;
         }
 
@@ -165,6 +170,28 @@ private readonly GitRepositoryCommandRunner _runner;
             "--worktree",
             "--",
             GitPathValidator.LiteralPathspec(change.Path));
+    }
+
+    private async Task DeleteUntrackedPathAsync(
+        Repository repository, string path, CancellationToken cancellationToken)
+    {
+        var fullPath = await EnsureUntrackedDeletionPathAsync(repository, path, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (File.Exists(fullPath)) File.Delete(fullPath);
+    }
+
+    private async Task<string> EnsureUntrackedDeletionPathAsync(
+        Repository repository, string path, CancellationToken cancellationToken)
+    {
+        var indexed = await _runner.RunAsync(
+            repository.WorkingDirectory, cancellationToken, false,
+            "ls-files", "-z", "--", GitPathValidator.LiteralPathspec(path));
+        var fullPath = GitPathValidator.ResolveWorkingTreeDeletionPath(repository, path);
+        if (Directory.Exists(fullPath))
+            throw new InvalidOperationException("Untracked directories are not removed recursively by Discard.");
+        if (indexed.Length != 0)
+            throw new InvalidOperationException("The selected path is now tracked. Refresh and confirm Discard again.");
+        return fullPath;
     }
 
     public async Task DiscardAllFileChangesAsync(

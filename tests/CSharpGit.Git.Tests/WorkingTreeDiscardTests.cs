@@ -210,6 +210,81 @@ public sealed class WorkingTreeDiscardTests : IDisposable
     }
 
     [Fact]
+    public async Task DiscardDoesNotDeleteAFileThatHasSinceBeenStaged()
+    {
+        InitializeRepository(withCommit: true);
+        var path = Path.Combine(_temporaryDirectory, "new.txt");
+        File.WriteAllText(path, "keep");
+        var (stateService, workingTreeService, repository) = await OpenAsync();
+        var before = Assert.Single((await stateService.ReadAsync(repository)).Changes, item => item.Path == "new.txt");
+        var request = WorkingTreeDiscard.CreateSelected([before])!;
+        RunGitOutput(_temporaryDirectory, "add", "new.txt");
+
+        var result = Assert.Single(await ExecuteAsync(workingTreeService, repository, request));
+        Assert.Equal(WorkingTreeDiscardOutcome.Failed, result.Outcome);
+        Assert.Equal("keep", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task DiscardRejectsLinkedParentDirectory()
+    {
+        if (OperatingSystem.IsWindows()) return; // Windows CI may not grant symlink creation privileges.
+        InitializeRepository(withCommit: true);
+        var folder = Path.Combine(_temporaryDirectory, "folder");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "new.txt"), "delete");
+        var (stateService, workingTreeService, repository) = await OpenAsync();
+        var before = Assert.Single((await stateService.ReadAsync(repository)).Changes, item => item.Path == "folder/new.txt");
+        var request = WorkingTreeDiscard.CreateSelected([before])!;
+        var outside = Directory.CreateTempSubdirectory("csg-discard-test-");
+        try
+        {
+            var protectedFile = Path.Combine(outside.FullName, "new.txt");
+            File.WriteAllText(protectedFile, "keep");
+            Directory.Delete(folder, recursive: true);
+            Directory.CreateSymbolicLink(folder, outside.FullName);
+            var result = Assert.Single(await ExecuteAsync(workingTreeService, repository, request));
+
+            Assert.Equal(WorkingTreeDiscardOutcome.Failed, result.Outcome);
+            Assert.Equal("keep", File.ReadAllText(protectedFile));
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder);
+            outside.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RenameDiscardRefusesAmbiguousCaseAliases()
+    {
+        InitializeRepository(withCommit: true);
+        CommitFile("original.txt", "original", "base");
+        var path = Path.Combine(_temporaryDirectory, "ORIGINAL.txt");
+        File.WriteAllText(path, "keep");
+        var (_, workingTreeService, repository) = await OpenAsync();
+        var rename = new WorkingTreeChange("ORIGINAL.txt", ' ', 'R', "original.txt");
+
+        var result = Assert.Single(await ExecuteAsync(workingTreeService, repository, WorkingTreeDiscard.CreateSelected([rename])!));
+        Assert.Equal(WorkingTreeDiscardOutcome.Failed, result.Outcome);
+        Assert.Equal("keep", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task RenameDiscardPreservesDestinationIfOriginalCannotBeRestored()
+    {
+        InitializeRepository(withCommit: true);
+        var path = Path.Combine(_temporaryDirectory, "new.txt");
+        File.WriteAllText(path, "keep");
+        var (_, workingTreeService, repository) = await OpenAsync();
+        var rename = new WorkingTreeChange("new.txt", ' ', 'R', "missing.txt");
+
+        var result = Assert.Single(await ExecuteAsync(workingTreeService, repository, WorkingTreeDiscard.CreateSelected([rename])!));
+        Assert.Equal(WorkingTreeDiscardOutcome.Failed, result.Outcome);
+        Assert.Equal("keep", File.ReadAllText(path));
+    }
+
+    [Fact]
     public async Task DiscardLogicalRenameRemovesDestinationAndRestoresIndexPath()
     {
         InitializeRepository(withCommit: true);

@@ -398,7 +398,7 @@ public static partial class GitCommandFormatter
     private static string SanitizeValue(string value)
     {
         var result = UrlCredentialsRegex.Replace(value, match =>
-            $"{match.Groups["scheme"].Value}{match.Groups["user"].Value}:***@");
+            $"{match.Groups["scheme"].Value}***@");
         result = AuthorizationRegex.Replace(result, match => $"{match.Groups["prefix"].Value}***");
         result = SensitiveAssignmentRegex.Replace(result, match => $"{match.Groups["prefix"].Value}***");
         return result;
@@ -440,7 +440,9 @@ public static partial class GitCommandFormatter
         return builder.ToString();
     }
 
-    [GeneratedRegex(@"(?<scheme>https?://)(?<user>[^:/@\s]+):[^@/\s]+@", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    // The username may itself be an access token; redact the entire authority
+    // userinfo, including an empty password and percent-encoded credentials.
+    [GeneratedRegex(@"(?<scheme>https?://)[^/\s\0?#<>""]+@", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UrlCredentialsPattern();
 
     [GeneratedRegex(@"(?<prefix>authorization\s*:\s*(?:(?:basic|bearer)\s+)?)[^\s\0]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

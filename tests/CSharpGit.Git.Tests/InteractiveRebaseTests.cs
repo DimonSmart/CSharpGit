@@ -4,7 +4,7 @@ namespace CSharpGit.Git.Tests;
 
 public sealed class InteractiveRebaseTests : IDisposable, IClassFixture<RebaseHistoryFixture>
 {
-    private readonly string _root;
+    private string _root;
 
     private readonly string _a;
     private readonly string _b;
@@ -266,6 +266,90 @@ public sealed class InteractiveRebaseTests : IDisposable, IClassFixture<RebaseHi
     }
 
     [Fact]
+    public async Task ManagedRebaseContinuesAfterRestartWithoutInvokingConfiguredEditor()
+    {
+        Git("branch", "outside");
+        CommitFile("Local conflict", "commit-1.txt", "local\n");
+        Git("switch", "outside");
+        var target = CommitFile("Outside conflict", "commit-1.txt", "outside\n");
+        Git("switch", "main");
+        Git("config", "core.editor", "false");
+        var (repository, service) = await CreateServicesAsync();
+        var plan = await service.ReadInteractiveRebasePlanAsync(repository, target);
+        var started = await service.StartInteractiveRebaseAsync(repository, plan);
+        Assert.Equal(RebaseResultKind.Conflicts, started.Kind);
+        Assert.Equal(GitRebaseSupport.ManagedMode, GitRebaseSupport.ReadMode(repository));
+
+        File.WriteAllText(Path.Combine(_root, "commit-1.txt"), "resolved\n");
+        Git("add", "commit-1.txt");
+        var newService = GitTestServices.CreateInteractiveRebaseService(GitTestServices.CreateExecutor());
+        var continued = await newService.ContinueRebaseAsync(repository);
+
+        Assert.Equal(RebaseResultKind.Completed, continued.Kind);
+        Assert.Equal("Local conflict", GitOut("log", "-1", "--format=%s"));
+        Assert.Null(GitRebaseSupport.ReadMode(repository));
+        Assert.False(Directory.Exists(GitRebaseSupport.DirectoryPath(repository)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExternalRebaseAfterAbortingInteractiveDoesNotInheritEditorMode(bool raw)
+    {
+        Git("reset", "--hard", _b);
+        var selected = CommitFile("Add shared", "shared.txt", "one\n");
+        CommitFile("Modify shared", "shared.txt", "two\n");
+        var tail = Commit("Tail");
+        var (repository, service) = await CreateServicesAsync();
+        var plan = await service.ReadInteractiveRebasePlanFromCommitAsync(repository, selected);
+        var start = raw
+            ? await service.StartInteractiveRebaseTodoAsync(repository, new InteractiveRebaseTodo(plan.Onto,
+                $"break\npick {plan.Items[0].Commit}\npick {plan.Items[1].Commit}\npick {tail}\n",
+                plan.SourceSnapshot!))
+            : await service.StartInteractiveRebaseAsync(repository, plan with { Items = [plan.Items[1], plan.Items[0], plan.Items[2]] });
+
+        Assert.Equal(raw ? RebaseResultKind.Paused : RebaseResultKind.Conflicts, start.Kind);
+        Assert.Equal(raw ? GitRebaseSupport.RawMode : GitRebaseSupport.ManagedMode, GitRebaseSupport.ReadMode(repository));
+        Git("rebase", "--abort");
+        Git("switch", "-c", "outside", _b);
+        CommitFile("Outside change", "shared.txt", "outside\n");
+        Git("switch", "main");
+        Git("config", "core.editor", "false");
+        Assert.False(RunGit(["rebase", "outside"]).Success);
+
+        Assert.Null(GitRebaseSupport.ReadMode(repository));
+        File.WriteAllText(Path.Combine(_root, "shared.txt"), "resolved\n");
+        Git("add", "shared.txt");
+        var newService = GitTestServices.CreateInteractiveRebaseService(GitTestServices.CreateExecutor());
+        var continued = await newService.ContinueRebaseAsync(repository);
+        Assert.Equal(RebaseResultKind.Failed, continued.Kind);
+        Assert.Equal(RepositoryOperation.Rebase, GitOperationDetector.Detect(repository));
+        await newService.AbortRebaseAsync(repository);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InteractiveRebaseTreatsRepositoryPathAsLiteralData(bool raw)
+    {
+        var renamed = _root + " literal $HOME %TEMP% ' quote é";
+        Directory.Move(_root, renamed);
+        _root = renamed;
+        var (repository, service) = await CreateServicesAsync();
+        var plan = await service.ReadInteractiveRebasePlanFromCommitAsync(repository, _c);
+        var result = raw
+            ? await service.StartInteractiveRebaseTodoAsync(repository, new InteractiveRebaseTodo(plan.Onto,
+                $"pick {_d} D\npick {_c} C\npick {_e} E\n", plan.SourceSnapshot!))
+            : await service.StartInteractiveRebaseAsync(repository, plan with
+            {
+                Items = [plan.Items[0] with { Action = RebaseAction.Reword, NewMessage = "C rewritten" }, plan.Items[1], plan.Items[2]]
+            });
+
+        Assert.Equal(RebaseResultKind.Completed, result.Kind);
+        Assert.Equal(raw ? ["D", "C", "E"] : new[] { "C rewritten", "D", "E" }, SubjectsAfter(_b));
+    }
+
+    [Fact]
     public async Task DirtyWorkingTreeIsNotAutomaticallyStashedOrDiscarded()
     {
         var (repository, service) = await CreateServicesAsync();
@@ -419,12 +503,8 @@ public sealed class InteractiveRebaseTests : IDisposable, IClassFixture<RebaseHi
 
         var supportDirectory = Path.Combine(repository.GitDirectory, "csharpgit-rebase");
         Assert.Equal(lineEnding == "\r" ? text.Replace('\r', '\n') : text, File.ReadAllText(Path.Combine(supportDirectory, "todo")));
-        Assert.Equal("raw", File.ReadAllText(Path.Combine(supportDirectory, "mode")).Trim());
-        Assert.False(File.Exists(Path.Combine(
-            supportDirectory,
-            OperatingSystem.IsWindows()
-                ? "message-editor.cmd"
-                : "message-editor.sh")));
+        Assert.Equal(GitRebaseSupport.RawMode, GitRebaseSupport.ReadMode(repository));
+        Assert.False(File.Exists(Path.Combine(supportDirectory, "mode")));
 
         await service.AbortRebaseAsync(repository);
         Assert.False(Directory.Exists(supportDirectory));

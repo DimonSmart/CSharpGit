@@ -42,8 +42,7 @@ internal sealed class GitRepositoryOperationService : IRepositoryOperationServic
         var execution = await GitRebaseSupport.RunOrdinaryAsync(repository,
             () => _runner.RunForResultAsync(repository.WorkingDirectory, "Rebase", GitCommandKind.User,
                 cancellationToken, null, ["rebase", onto.Commit]));
-        var diagnostic = string.IsNullOrWhiteSpace(execution.StandardError)
-            ? execution.StandardOutput.Trim() : execution.StandardError.Trim();
+        var diagnostic = execution.DiagnosticForDisplay;
         return await GitRebaseSupport.ClassifyResultAsync(_stateService, repository,
             execution.ExitCode == 0, diagnostic, cancellationToken);
     }
@@ -114,39 +113,6 @@ internal sealed class GitRepositoryOperationService : IRepositoryOperationServic
             return;
         }
 
-        if (action == "continue"
-            && state.Operation is RepositoryOperation.Merge
-                or RepositoryOperation.CherryPick
-                or RepositoryOperation.Revert)
-        {
-            var supportDirectory = Path.Combine(
-                repository.GitDirectory,
-                "csharpgit-merge");
-            Directory.CreateDirectory(supportDirectory);
-
-            var messageEditor = Path.Combine(
-                supportDirectory,
-                OperatingSystem.IsWindows()
-                    ? "message-editor.cmd"
-                    : "message-editor.sh");
-            await WriteNoOpEditorAsync(
-                messageEditor,
-                cancellationToken);
-
-            await _runner.RunAsync(
-                repository.WorkingDirectory,
-                cancellationToken,
-                false,
-                new Dictionary<string, string?>
-                {
-                    ["GIT_EDITOR"] = QuoteCommand(messageEditor)
-                },
-                GitCommandKind.User,
-                command,
-                $"--{action}");
-            return;
-        }
-
         var ownedRebase = state.Operation == RepositoryOperation.Rebase
             && GitRebaseSupport.IsOwned(GitRebaseSupport.ReadMode(repository));
         try
@@ -163,30 +129,4 @@ internal sealed class GitRepositoryOperationService : IRepositoryOperationServic
                 GitRebaseSupport.Cleanup(repository);
         }
     }
-
-    private static async Task WriteNoOpEditorAsync(
-        string scriptPath,
-        CancellationToken cancellationToken)
-    {
-        var content = OperatingSystem.IsWindows()
-            ? $"@echo off{Environment.NewLine}exit /b 0{Environment.NewLine}"
-            : $"#!/bin/sh{Environment.NewLine}exit 0{Environment.NewLine}";
-
-        await File.WriteAllTextAsync(
-            scriptPath,
-            content,
-            cancellationToken);
-
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(
-                scriptPath,
-                UnixFileMode.UserRead
-                | UnixFileMode.UserWrite
-                | UnixFileMode.UserExecute);
-        }
-    }
-
-    private static string QuoteCommand(string path) =>
-        $"\"{path.Replace("\"", "\\\"")}\"";
 }

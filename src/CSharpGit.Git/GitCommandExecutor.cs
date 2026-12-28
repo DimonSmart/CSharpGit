@@ -200,6 +200,21 @@ internal sealed class GitCommandExecutor
             _processStarted,
             installNoOpGitEditor: false);
 
+    private static FileStream OpenPrivateOutputFile(string destination)
+    {
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.Write,
+            Share = FileShare.None,
+            BufferSize = 81920,
+            Options = FileOptions.Asynchronous
+        };
+        if (!OperatingSystem.IsWindows())
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        return new FileStream(destination, options);
+    }
+
     public async Task ExecuteToFileAsync(
         string workingDirectory,
         string operation,
@@ -211,8 +226,7 @@ internal sealed class GitCommandExecutor
 
         // Destination failures must not create an orphaned process.
         await using var file = _destinationStreamFactory?.Invoke(destination)
-            ?? new FileStream(destination, FileMode.CreateNew, FileAccess.Write,
-                FileShare.None, 81920, FileOptions.Asynchronous);
+            ?? OpenPrivateOutputFile(destination);
         var sensitive = RequiresSensitiveDiagnostics(arguments);
         var startInfo = CreateStartInfo(_gitExecutable, workingDirectory, arguments, null);
         using var process = new Process { StartInfo = startInfo };
@@ -524,19 +538,11 @@ internal sealed class GitCommandExecutor
             CreateNoWindow = true
         };
         if (installNoOpGitEditor)
-            startInfo.Environment["GIT_EDITOR"] = CreateNoOpEditorCommand();
+            startInfo.Environment["GIT_EDITOR"] = ":"; // Git treats this exact editor value as a no-op.
         foreach (var argument in arguments) startInfo.ArgumentList.Add(argument);
         if (environment is not null)
             foreach (var variable in environment) startInfo.Environment[variable.Key] = variable.Value;
         return startInfo;
-    }
-
-    private static string CreateNoOpEditorCommand()
-    {
-        if (!OperatingSystem.IsWindows()) return "/bin/sh -c :";
-        var commandProcessor = Environment.GetEnvironmentVariable("ComSpec");
-        if (string.IsNullOrWhiteSpace(commandProcessor)) commandProcessor = "cmd.exe";
-        return $"\"{commandProcessor.Replace("\"", "\\\"")}\" /d /c rem";
     }
 
     private static void ThrowIfFailed(GitCommandResult result)
@@ -591,14 +597,22 @@ internal sealed class GitCommandExecutor
     }
 }
 
-internal sealed record GitCommandResult(int ExitCode, string StandardOutput, string StandardError);
+internal sealed record GitCommandResult(int ExitCode, string StandardOutput, string StandardError)
+{
+    // Keep machine-readable Git output intact; the diagnostic boundary uses
+    // these properties before any text is delivered to UI, logs or exceptions.
+    internal string OutputForDisplay => GitCommandFormatter.SanitizeOutput(StandardOutput.Trim());
+    internal string ErrorForDisplay => GitCommandFormatter.SanitizeOutput(StandardError.Trim());
+    internal string DiagnosticForDisplay => string.IsNullOrWhiteSpace(StandardError)
+        ? OutputForDisplay : ErrorForDisplay;
+}
 
 internal sealed class GitCommandExecutionException : InvalidOperationException
 {
     public GitCommandExecutionException(GitCommandResult result)
         : base(string.IsNullOrWhiteSpace(result.StandardError)
             ? $"Git exited with code {result.ExitCode}."
-            : $"Git exited with code {result.ExitCode}: {result.StandardError.Trim()}")
+            : $"Git exited with code {result.ExitCode}: {result.ErrorForDisplay}")
     {
         Result = result;
     }

@@ -1,16 +1,16 @@
+using CSharpGit.Application;
 using CSharpGit.Domain;
-using System.Text;
 
 namespace CSharpGit.Git;
 
-// The ordinary (non-interactive) rebase is owned only while its native Git
-// operation directory exists. A rebase started later outside CSharpGit must
-// never inherit its no-op commit message editor.
+// Rebase ownership follows the native Git operation directory, not the
+// lifetime of CSharpGit support files. External finish/abort removes the marker.
 internal static class GitRebaseSupport
 {
     internal const string ManagedMode = "managed";
     internal const string RawMode = "raw";
     internal const string OrdinaryMode = "ordinary";
+    internal const string ModeFileName = "csharpgit-mode";
 
     internal static string DirectoryPath(Repository repository) =>
         Path.Combine(repository.GitDirectory, "csharpgit-rebase");
@@ -21,7 +21,7 @@ internal static class GitRebaseSupport
         {
             var path = Path.Combine(repository.GitDirectory, directory);
             if (Directory.Exists(path))
-                return Path.Combine(path, "csharpgit-mode");
+                return Path.Combine(path, ModeFileName);
         }
         return null;
     }
@@ -29,11 +29,8 @@ internal static class GitRebaseSupport
     internal static string? ReadMode(Repository repository)
     {
         var active = ActiveModePath(repository);
-        if (active is not null && ReadFile(active) is OrdinaryMode)
-            return OrdinaryMode;
-
-        var mode = ReadFile(Path.Combine(DirectoryPath(repository), "mode"));
-        return mode is ManagedMode or RawMode ? mode : null;
+        var mode = active is null ? null : ReadFile(active);
+        return IsOwned(mode) ? mode : null;
     }
 
     private static string? ReadFile(string path)
@@ -45,10 +42,6 @@ internal static class GitRebaseSupport
 
     internal static bool IsOwned(string? mode) => mode is ManagedMode or RawMode or OrdinaryMode;
     internal static bool UseNoOpEditor(string? mode) => mode is ManagedMode or OrdinaryMode;
-
-    internal static Task WriteInteractiveModeAsync(string supportDirectory, string mode, CancellationToken cancellationToken) =>
-        File.WriteAllTextAsync(Path.Combine(supportDirectory, "mode"), mode + Environment.NewLine,
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken);
 
     internal static async Task<T> RunOrdinaryAsync<T>(Repository repository, Func<Task<T>> command)
     {
@@ -84,6 +77,7 @@ internal static class GitRebaseSupport
         string? diagnostic,
         CancellationToken cancellationToken)
     {
+        diagnostic = diagnostic is null ? null : GitCommandFormatter.SanitizeOutput(diagnostic);
         var state = await stateService.ReadAsync(
             repository,
             cancellationToken);

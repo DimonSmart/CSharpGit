@@ -212,9 +212,7 @@ internal sealed class GitRepositoryCreationService : IRepositoryCreationService
     private static RepositoryCreationException CreateGitFailure(
         GitCommandResult result)
     {
-        var diagnostic = string.IsNullOrWhiteSpace(result.StandardError)
-            ? result.StandardOutput.Trim()
-            : result.StandardError.Trim();
+        var diagnostic = result.DiagnosticForDisplay;
         var accessDenied = diagnostic.Contains(
                                "permission denied",
                                StringComparison.OrdinalIgnoreCase)
