@@ -23,8 +23,8 @@ public sealed class BranchMultiSelectDeletionUiContractTests
         Assert.Contains("used by worktree", controller, StringComparison.Ordinal);
         Assert.Contains("DeleteSelectedBranchesAsync", controller, StringComparison.Ordinal);
         Assert.Contains("BranchDeletionMode.Safe", feature, StringComparison.Ordinal);
-        Assert.Contains("RemoteBranches.FirstOrDefault", feature, StringComparison.Ordinal);
-        Assert.Contains("LocalBranches.FirstOrDefault", feature, StringComparison.Ordinal);
+        Assert.Contains("RemoteBranches.ToDictionary", feature, StringComparison.Ordinal);
+        Assert.Contains("LocalBranches.ToDictionary", feature, StringComparison.Ordinal);
         Assert.Contains("catch (Exception exception) when (exception is not OperationCanceledException)", feature, StringComparison.Ordinal);
     }
 

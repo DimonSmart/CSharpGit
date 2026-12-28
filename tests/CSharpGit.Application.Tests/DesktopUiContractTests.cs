@@ -246,9 +246,10 @@ public sealed class DesktopUiContractTests
         Assert.Contains("Title = \"Discard changes?\"", confirmationDialogs);
         Assert.Contains("DefaultButton = ContentDialogButton.Close", confirmationDialogs);
 
-        Assert.Contains("Title = \"Delete local branch?\"", branchDeletion);
-        Assert.Contains("Title = \"Delete remote branch?\"", branchDeletion);
-        Assert.True(Count(branchDeletion, "DefaultButton = ContentDialogButton.Close") >= 2);
+        Assert.Contains("Delete local branch?", branchDeletion);
+        Assert.Contains("Delete remote branch?", branchDeletion);
+        var sharedBranchDeletion = File.ReadAllText(Path.Combine(root, "src", "CSharpGit.Presentation", "Workflows", "BranchDeletionController.MultiSelect.cs"));
+        Assert.Contains("DefaultButton = ContentDialogButton.Close", sharedBranchDeletion);
 
         Assert.Contains("Checkout commit", commitActions);
         Assert.Contains("Soft reset", commitActions);

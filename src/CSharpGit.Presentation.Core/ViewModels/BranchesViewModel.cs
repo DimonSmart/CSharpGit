@@ -30,6 +30,11 @@ public sealed record BranchDeletionOperationResult(
     string? SecondaryFailureMessage = null);
 
 internal sealed record SelectedBranchDeletionTarget(GitBranch Branch, bool IsRemote, string? AssociatedWorktreePath = null);
+internal sealed record SelectedBranchDeletionOptions(
+    BranchDeletionMode LocalDeletionMode = BranchDeletionMode.Safe,
+    bool DeleteMatchingRemoteBranches = false,
+    bool DeleteMatchingLocalBranches = false,
+    IReadOnlyDictionary<string, string?>? WorktreePaths = null);
 internal sealed record SelectedBranchDeletionResult(IReadOnlyList<string> Deleted, IReadOnlyList<string> Skipped, IReadOnlyList<BranchDeletionFailure> Failed);
 
 public sealed class BranchesViewModel : INotifyPropertyChanged, IDisposable
@@ -461,43 +466,100 @@ public sealed class BranchesViewModel : INotifyPropertyChanged, IDisposable
     internal async Task<SelectedBranchDeletionResult?> DeleteSelectedBranchesAsync(
         Repository repository,
         IReadOnlyList<SelectedBranchDeletionTarget> targets,
+        SelectedBranchDeletionOptions options,
         Action<string>? referenceDeleted = null)
     {
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentNullException.ThrowIfNull(targets);
+        ArgumentNullException.ThrowIfNull(options);
         SelectedBranchDeletionResult? result = null;
         var succeeded = await RunMutationAsync(repository, async () =>
         {
             var deleted = new List<string>();
             var skipped = new List<string>();
             var failed = new List<BranchDeletionFailure>();
-            foreach (var target in targets)
+            var processed = new HashSet<(bool IsRemote, string Name)>();
+            var successful = new HashSet<(bool IsRemote, string Name)>();
+            var localBranches = LocalBranches.ToDictionary(branch => branch.Name, StringComparer.Ordinal);
+            var remoteBranches = RemoteBranches.ToDictionary(branch => branch.Name, StringComparer.Ordinal);
+            var remotes = _context?.Remotes ?? [];
+
+            async Task<bool> DeleteLocalAsync(string name, string? worktreePath, string failureName)
             {
-                var name = target.Branch.Name;
+                if (!processed.Add((false, name))) return successful.Contains((false, name));
+                if (!localBranches.TryGetValue(name, out var current))
+                {
+                    failed.Add(new BranchDeletionFailure(failureName, $"Local branch '{name}' no longer exists."));
+                    return false;
+                }
+                worktreePath ??= options.WorktreePaths?.GetValueOrDefault(name);
+                if (current.IsCurrent) { skipped.Add($"{name} (currently checked out)"); return false; }
+                if (!string.IsNullOrWhiteSpace(worktreePath)) { skipped.Add($"{name} (used by worktree)"); return false; }
                 try
                 {
-                    if (target.IsRemote)
-                    {
-                        var current = RemoteBranches.FirstOrDefault(branch => branch.Name == name);
-                        if (current is null) throw new InvalidOperationException("Remote branch no longer exists.");
-                        var resolved = BranchDeletionResolver.Resolve(current, LocalBranches, _context?.Remotes ?? []);
-                        await _syncService.DeleteRemoteBranchAsync(repository, resolved.Remote.Name, resolved.BranchName);
-                    }
-                    else
-                    {
-                        var current = LocalBranches.FirstOrDefault(branch => branch.Name == name);
-                        if (current is null) throw new InvalidOperationException("Local branch no longer exists.");
-                        if (current.IsCurrent) { skipped.Add($"{name} (currently checked out)"); continue; }
-                        if (!string.IsNullOrWhiteSpace(target.AssociatedWorktreePath))
-                        { skipped.Add($"{name} (used by worktree)"); continue; }
-                        await _referenceService.DeleteBranchAsync(repository, name, BranchDeletionMode.Safe);
-                    }
+                    await _referenceService.DeleteBranchAsync(repository, name, options.LocalDeletionMode);
                     deleted.Add(name);
+                    successful.Add((false, name));
                     referenceDeleted?.Invoke(name);
+                    return true;
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
+                { failed.Add(new BranchDeletionFailure(failureName, exception.Message)); return false; }
+            }
+
+            async Task<bool> DeleteRemoteAsync(string fullName, string failureName, LocalBranchRemoteDeletionTarget? target = null)
+            {
+                if (!processed.Add((true, fullName))) return successful.Contains((true, fullName));
+                if (target is null && !remoteBranches.ContainsKey(fullName))
                 {
-                    failed.Add(new BranchDeletionFailure(name, exception.Message));
+                    failed.Add(new BranchDeletionFailure(failureName, $"Remote branch '{fullName}' no longer exists."));
+                    return false;
+                }
+                try
+                {
+                    var resolved = target ?? ResolveRemoteTarget(fullName);
+                    await _syncService.DeleteRemoteBranchAsync(repository, resolved.Remote.Name, resolved.BranchName);
+                    deleted.Add(fullName);
+                    successful.Add((true, fullName));
+                    referenceDeleted?.Invoke(fullName);
+                    return true;
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                { failed.Add(new BranchDeletionFailure(failureName, exception.Message)); return false; }
+            }
+
+            LocalBranchRemoteDeletionTarget ResolveRemoteTarget(string fullName)
+            {
+                var resolved = BranchDeletionResolver.Resolve(remoteBranches[fullName], localBranches.Values, remotes);
+                return new LocalBranchRemoteDeletionTarget(resolved.Remote, resolved.BranchName);
+            }
+
+            foreach (var target in targets)
+            {
+                if (target.IsRemote)
+                {
+                    var remoteDeleted = await DeleteRemoteAsync(target.Branch.Name, target.Branch.Name);
+                    if (remoteDeleted && options.DeleteMatchingLocalBranches && remoteBranches.TryGetValue(target.Branch.Name, out var remote))
+                    {
+                        try
+                        {
+                            var match = BranchDeletionResolver.Resolve(remote, localBranches.Values, remotes).LocalBranch;
+                            if (match is not null)
+                                await DeleteLocalAsync(match.Name, null, target.Branch.Name + " → " + match.Name);
+                        }
+                        catch (Exception exception) when (exception is not OperationCanceledException)
+                        { failed.Add(new BranchDeletionFailure(target.Branch.Name, exception.Message)); }
+                    }
+                }
+                else
+                {
+                    var localDeleted = await DeleteLocalAsync(target.Branch.Name, target.AssociatedWorktreePath, target.Branch.Name);
+                    if (localDeleted && options.DeleteMatchingRemoteBranches && localBranches.TryGetValue(target.Branch.Name, out var local))
+                    {
+                        var match = BranchDeletionResolver.ResolveRemoteForLocal(local, remoteBranches.Values, remotes);
+                        if (match is not null)
+                            await DeleteRemoteAsync($"{match.Remote.Name}/{match.BranchName}", target.Branch.Name + " → " + match.Remote.Name + "/" + match.BranchName, match);
+                    }
                 }
             }
             result = new SelectedBranchDeletionResult(deleted, skipped, failed);

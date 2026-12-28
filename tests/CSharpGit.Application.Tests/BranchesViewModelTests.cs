@@ -181,7 +181,7 @@ public sealed class BranchesViewModelTests
             new SelectedBranchDeletionTarget(local, IsRemote: false),
             new SelectedBranchDeletionTarget(current, IsRemote: false),
             new SelectedBranchDeletionTarget(worktreeBranch, IsRemote: false, AssociatedWorktreePath: "/worktrees/feature")
-        ]);
+        ], new SelectedBranchDeletionOptions());
 
         Assert.NotNull(result);
         Assert.Equal(["feature/local"], result.Deleted);
@@ -190,6 +190,60 @@ public sealed class BranchesViewModelTests
         Assert.Equal(["delete:feature/local:Safe"], references.Calls);
         Assert.Equal(["delete-remote:origin:feature/remote"], sync.Calls);
         Assert.Equal(1, context.MutationLifecycleCalls);
+    }
+
+    [Fact]
+    public async Task SelectedLocalDeletionCanDeleteConfiguredUpstreamWithoutTrackingReference()
+    {
+        var repository = Repository("repo");
+        var references = new FakeReferenceService();
+        var sync = new FakeSyncService();
+        var context = new FakeBranchesRepositoryContext
+        {
+            Repository = repository,
+            Remotes = [Remote("origin")]
+        };
+        var viewModel = CreateViewModel(references, sync, context);
+        var local = new GitBranch("feature/a", "a", false, "origin/feature/a");
+        viewModel.ApplyRepositoryState([local], []);
+
+        var result = await viewModel.DeleteSelectedBranchesAsync(repository,
+            [new SelectedBranchDeletionTarget(local, IsRemote: false)],
+            new SelectedBranchDeletionOptions(BranchDeletionMode.Force, DeleteMatchingRemoteBranches: true));
+
+        Assert.NotNull(result);
+        Assert.Equal(["feature/a", "origin/feature/a"], result.Deleted);
+        Assert.Empty(result.Failed);
+        Assert.Equal(["delete:feature/a:Force"], references.Calls);
+        Assert.Equal(["delete-remote:origin:feature/a"], sync.Calls);
+    }
+
+    [Fact]
+    public async Task SelectedRemoteDeletionSkipsWorktreeOwnedLocalBranch()
+    {
+        var repository = Repository("repo");
+        var references = new FakeReferenceService();
+        var sync = new FakeSyncService();
+        var context = new FakeBranchesRepositoryContext
+        {
+            Repository = repository,
+            Remotes = [Remote("origin")]
+        };
+        var viewModel = CreateViewModel(references, sync, context);
+        var local = new GitBranch("feature/a", "a", false, "origin/feature/a");
+        var remote = new GitBranch("origin/feature/a", "a", false, null);
+        viewModel.ApplyRepositoryState([local], [remote]);
+
+        var result = await viewModel.DeleteSelectedBranchesAsync(repository,
+            [new SelectedBranchDeletionTarget(remote, IsRemote: true)],
+            new SelectedBranchDeletionOptions(BranchDeletionMode.Force, DeleteMatchingLocalBranches: true,
+                WorktreePaths: new Dictionary<string, string?> { ["feature/a"] = "/worktree" }));
+
+        Assert.NotNull(result);
+        Assert.Equal(["origin/feature/a"], result.Deleted);
+        Assert.Equal(["feature/a (used by worktree)"], result.Skipped);
+        Assert.Empty(references.Calls);
+        Assert.Equal(["delete-remote:origin:feature/a"], sync.Calls);
     }
 
     private static BranchesViewModel CreateViewModel(
