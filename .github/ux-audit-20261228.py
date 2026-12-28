@@ -95,13 +95,22 @@ with (out/'app.log').open('w') as stream:
         x,y,w,h=geom()
         log(f'Settings client geometry {x},{y},{w},{h}')
         region=(min(200,w),h,x,y)
-        for label,check in [('Git behavior','Default Pull strategy'),('Identity','Save for this repository'),('Git Tools','Choose Global'),('Diagnostics','Git Console'),('General','Application-wide preferences')]:
+        for label,check in [('Git behavior','Default Pull strategy'),('Identity','No unsaved changes'),('Git Tools','Choose Global'),('Diagnostics','Git Console'),('General','Application-wide preferences')]:
             click(p,label,region)
             p=snap('settings-'+label.lower().replace(' ','-'))
             text=' '.join(line[0] for line in lines(p,(w-205,h,x+205,y)))
             log(label+' content: '+text[:1000])
             assert re.search(check,text,re.I), f'{label} did not show {check}'
-        log('SETTINGS: PASS actual navigation and visible identity footer')
+            if label=='Identity':
+                # Edit the local name in the isolated fixture; verify the fixed footer really saves.
+                cmd('xdotool','mousemove',str(x+445),str(y+395),'click','1','key','ctrl+a','type','UX Changed')
+                p=snap('settings-identity-dirty')
+                assert any(re.search('Unsaved repository edits',line[0],re.I) for line in lines(p,(w-200,90,x+200,y+h-96)))
+                cmd('xdotool','mousemove',str(x+w-85),str(y+h-42),'click','1')
+                time.sleep(2)
+                assert git('config','--local','user.name')=='UX Changed', 'Identity save did not update Git'
+                p=snap('settings-identity-saved')
+        log('SETTINGS: PASS actual navigation, dirty state and Git identity save')
     finally:
         try:
             proc.terminate();proc.wait(timeout=8)
