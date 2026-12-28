@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using CSharpGit.Application.Abstractions;
 using CSharpGit.Application.Exceptions;
 using CSharpGit.Domain;
@@ -745,9 +746,10 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
         // WinUI/Uno multiline TextBox can represent logical line breaks as CR.
         // Git's todo parser requires LF; otherwise the next commands become
         // part of the first command's subject and commits can be silently lost.
-        var content = todoText.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        // Preserve valid LF and CRLF byte-for-byte, changing only isolated CR.
+        var content = Regex.Replace(todoText, "\r(?!\n)", "\n");
         if (content.Length > 0 && !content.EndsWith('\n'))
-            content += "\n";
+            content += Environment.NewLine;
 
         await File.WriteAllTextAsync(
             todoPath,
