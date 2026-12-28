@@ -29,7 +29,7 @@ def lines(p, region=None):
     t=run('tesseract',str(bmp),'stdout','--psm','11','tsv',stderr=sp.DEVNULL)
     groups={}
     for row in csv.DictReader(io.StringIO(t),delimiter='\t'):
-        if row.get('text','').strip():
+        if (row.get('text') or '').strip():
             key=tuple(row[k] for k in ('block_num','par_num','line_num'))
             groups.setdefault(key,[]).append(row)
     result=[]
@@ -100,7 +100,7 @@ with (out/'app.log').open('w') as stream:
         p=snap('01-interactive-history')
         log('initial '+before);record('before')
         x,y,w,h=geom()
-        cmd('xdotool','mousemove',str(x+551),str(y+16),'click','1')
+        cmd('xdotool','mousemove',str(x+572),str(y+16),'click','1')
         p=snap('02-pull-menu')
         click(p,r'^Rebase$',(250,220,x+400,y+20))
         p=snap('03-conflict-banner')
