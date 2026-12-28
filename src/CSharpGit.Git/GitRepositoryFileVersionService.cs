@@ -8,12 +8,11 @@ namespace CSharpGit.Git;
 public sealed class GitRepositoryFileVersionService : IRepositoryFileVersionService
 {
     private readonly GitCommandExecutor _executor;
-    private readonly string _cacheRoot;
-internal GitRepositoryFileVersionService(GitCommandExecutor executor)
+    private readonly Lazy<string> _sessionCache = new(CreateSessionCache);
+
+    internal GitRepositoryFileVersionService(GitCommandExecutor executor)
     {
         _executor = executor ?? throw new ArgumentNullException(nameof(executor));
-        _cacheRoot = Path.Combine(Path.GetTempPath(), "CSharpGit", "file-versions");
-        TryCleanupCache();
     }
 
     public async Task<DiffFileVersionPair> ResolveCommitAsync(
@@ -124,7 +123,9 @@ internal GitRepositoryFileVersionService(GitCommandExecutor executor)
             version.BlobId,
             version.GitPath,
             side.ToString()));
-        var directory = Path.Combine(_cacheRoot, repositoryIdentity, identity);
+        var session = _sessionCache.Value;
+        Directory.SetLastWriteTimeUtc(session, DateTime.UtcNow);
+        var directory = Path.Combine(session, repositoryIdentity, identity);
         Directory.CreateDirectory(directory);
         var finalPath = Path.Combine(directory, SafeFileName(version.GitPath));
 
@@ -138,7 +139,10 @@ internal GitRepositoryFileVersionService(GitCommandExecutor executor)
 
             try
             {
-                File.SetAttributes(temporaryPath, File.GetAttributes(temporaryPath) | FileAttributes.ReadOnly);
+                if (OperatingSystem.IsWindows())
+                    File.SetAttributes(temporaryPath, File.GetAttributes(temporaryPath) | FileAttributes.ReadOnly);
+                else
+                    File.SetUnixFileMode(temporaryPath, UnixFileMode.UserRead);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
             {
@@ -423,19 +427,53 @@ internal GitRepositoryFileVersionService(GitCommandExecutor executor)
     private static string Hash(string value) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
 
-    private void TryCleanupCache()
+    private static string CreateSessionCache()
+    {
+        // Do not share a predictable directory in the system temp area. On
+        // Windows the local profile supplies the ACL; on Unix a fresh directory
+        // is private from creation, regardless of the process umask.
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+            Environment.SpecialFolderOption.Create);
+        if (string.IsNullOrEmpty(profile))
+            throw new IOException("The user-local snapshot cache is unavailable.");
+
+        var root = Path.Combine(profile, "CSharpGit", "FileVersions");
+        CreatePrivateDirectory(root);
+        var session = Path.Combine(root, $"session-{Guid.NewGuid():N}");
+        CreatePrivateDirectory(session);
+        TryCleanupCache(root, session);
+        return session;
+    }
+
+    private static void CreatePrivateDirectory(string path)
+    {
+        if (OperatingSystem.IsWindows())
+            Directory.CreateDirectory(path);
+        else
+            Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
+    private static void TryCleanupCache(string root, string currentSession)
     {
         try
         {
-            if (!Directory.Exists(_cacheRoot)) return;
             var threshold = DateTime.UtcNow.AddDays(-14);
-            foreach (var file in Directory.EnumerateFiles(_cacheRoot, "*", SearchOption.AllDirectories))
+            foreach (var directory in Directory.EnumerateDirectories(root, "session-*"))
             {
+                if (directory == currentSession) continue;
                 try
                 {
-                    if (File.GetLastWriteTimeUtc(file) >= threshold) continue;
-                    File.SetAttributes(file, FileAttributes.Normal);
-                    File.Delete(file);
+                    if (File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint)
+                        || Directory.GetLastWriteTimeUtc(directory) >= threshold)
+                        continue;
+                    // Read-only historical files must be made deletable on Windows.
+                    if (OperatingSystem.IsWindows())
+                    {
+                        foreach (var file in Directory.EnumerateFiles(directory, "*",
+                            new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }))
+                            File.SetAttributes(file, FileAttributes.Normal);
+                    }
+                    Directory.Delete(directory, recursive: true);
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {

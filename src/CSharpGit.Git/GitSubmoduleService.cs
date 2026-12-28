@@ -77,7 +77,7 @@ internal sealed class GitSubmoduleService(GitRepositoryCommandRunner runner) : I
                 if (result.ExitCode != 0)
                     statusError = string.IsNullOrWhiteSpace(result.StandardError)
                         ? $"Git submodule status exited with code {result.ExitCode}."
-                        : result.StandardError.Trim();
+                        : result.ErrorForDisplay;
             }
             var hasStatus = statusError is null && IsStatusLine(line, gitlink.Commit.Length);
             var initialized = hasStatus && line[0] != '-';
@@ -97,7 +97,7 @@ internal sealed class GitSubmoduleService(GitRepositoryCommandRunner runner) : I
                 else if (branchResult.ExitCode != 1)
                     error = string.IsNullOrWhiteSpace(branchResult.StandardError)
                         ? $"Could not read submodule branch (exit {branchResult.ExitCode})."
-                        : branchResult.StandardError.Trim();
+                        : branchResult.ErrorForDisplay;
             }
             infos.Add(new SubmoduleInfo(
                 gitlink.Path, gitlink.Commit, currentCommit, branch, config?.Url,

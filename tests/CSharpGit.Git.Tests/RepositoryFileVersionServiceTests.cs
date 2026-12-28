@@ -32,6 +32,39 @@ public sealed class RepositoryFileVersionServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task SnapshotCacheIsPrivateAndIndependentBetweenServices()
+    {
+        var repository = await CreateRepositoryAsync();
+        CommitText("private.txt", "private contents\n", "base");
+        var pair = await _versionService.ResolveCommitAsync(repository, RunGitOutput("rev-parse", "HEAD"), "private.txt");
+        var first = await _versionService.MaterializeAsync(repository, pair.Changed, DiffFileSide.Changed);
+        var repeated = await _versionService.MaterializeAsync(repository, pair.Changed, DiffFileSide.Changed);
+        var otherService = GitTestServices.CreateRepositoryFileVersionService();
+        var independent = await otherService.MaterializeAsync(repository, pair.Changed, DiffFileSide.Changed);
+
+        Assert.Equal(first.Path, repeated.Path);
+        Assert.NotEqual(first.Path, independent.Path);
+        Assert.Equal("private contents\n", await File.ReadAllTextAsync(independent.Path));
+        if (!OperatingSystem.IsWindows())
+        {
+            const UnixFileMode publicAccess = UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
+                | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+            Assert.Equal(0, (int)(File.GetUnixFileMode(first.Path) & publicAccess));
+            var privateSession = Directory.GetParent(first.Path)!.Parent!.Parent!;
+            Assert.Equal(0, (int)(File.GetUnixFileMode(privateSession.FullName) & publicAccess));
+        }
+
+        // Old private sessions are pruned; a recent session remains available.
+        var session = Directory.GetParent(first.Path)!.Parent!.Parent!;
+        Directory.SetLastWriteTimeUtc(session.FullName, DateTime.UtcNow.AddDays(-15));
+        var latestService = GitTestServices.CreateRepositoryFileVersionService();
+        var latest = await latestService.MaterializeAsync(repository, pair.Changed, DiffFileSide.Changed);
+        Assert.False(Directory.Exists(session.FullName));
+        Assert.True(File.Exists(independent.Path));
+        Assert.True(File.Exists(latest.Path));
+    }
+
+    [Fact]
     public async Task RootAddedAndDeletedExposeOnlyExistingDiffSide()
     {
         var repository = await CreateRepositoryAsync();

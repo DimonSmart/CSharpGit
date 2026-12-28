@@ -138,7 +138,7 @@ private readonly GitRepositoryCommandRunner _runner;
             {
                 var detail = string.IsNullOrWhiteSpace(result.StandardError)
                     ? "Git returned no diagnostic message."
-                    : result.StandardError.Trim();
+                    : result.ErrorForDisplay;
                 throw new RepositoryOpenException($"Git command exited with code {result.ExitCode}: {detail}");
             }
 

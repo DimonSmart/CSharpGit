@@ -83,6 +83,20 @@ public sealed class GitCommandExecutorTests
             "definitely-not-a-csharpgit-command"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DiagnosticBoundaryRedactsUserInfoWithoutChangingRawOutput(bool stderr)
+    {
+        const string raw = "fatal: unable to access https://synthetic-token@example.com/path";
+        var result = new GitCommandResult(1, stderr ? "" : raw, stderr ? raw : "");
+        Assert.Equal(raw, stderr ? result.StandardError : result.StandardOutput);
+        Assert.Equal("fatal: unable to access https://***@example.com/path", result.DiagnosticForDisplay);
+        Assert.DoesNotContain("synthetic-token", GitRepositoryCommandRunner.CreateCommandFailure(result).Message);
+        Assert.DoesNotContain("synthetic-token", new GitCommandExecutionException(result).Message);
+        Assert.DoesNotContain("synthetic-token", GitPushExecutor.JoinGitOutput(result));
+    }
+
     [Fact]
     public async Task RawExecutionReturnsNonZeroExitCodeWithoutThrowing()
     {

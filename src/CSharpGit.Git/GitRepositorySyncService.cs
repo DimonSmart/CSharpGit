@@ -182,9 +182,7 @@ internal sealed partial class GitRepositorySyncService : IRepositorySyncService
             repository.WorkingDirectory, cancellationToken, false,
             "ls-files", "--unmerged", "-z");
         var hasUnmergedPaths = !string.IsNullOrEmpty(unresolved);
-        var diagnostic = string.IsNullOrWhiteSpace(execution.StandardError)
-            ? execution.StandardOutput.Trim()
-            : execution.StandardError.Trim();
+        var diagnostic = execution.DiagnosticForDisplay;
         if (activeOperation != RepositoryOperation.None || hasUnmergedPaths)
         {
             var description = activeOperation == RepositoryOperation.Rebase && !hasUnmergedPaths

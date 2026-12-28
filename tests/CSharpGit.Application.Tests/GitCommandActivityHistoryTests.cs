@@ -153,12 +153,47 @@ public sealed class GitCommandActivityHistoryTests
             GitCommandKind.User);
 
         var entry = Assert.Single(history.GetSnapshot(GitCommandFilter.AllCommands));
-        Assert.Contains("https://user:***@example.com/repo.git", entry.DisplayCommand, StringComparison.Ordinal);
+        Assert.Contains("https://***@example.com/repo.git", entry.DisplayCommand, StringComparison.Ordinal);
         Assert.DoesNotContain("secret", entry.DisplayCommand, StringComparison.Ordinal);
         Assert.DoesNotContain("token-value", entry.DisplayCommand, StringComparison.Ordinal);
         Assert.DoesNotContain("bearer-secret", entry.DisplayCommand, StringComparison.Ordinal);
         Assert.Contains("***", entry.DisplayCommand, StringComparison.Ordinal);
     }
+    [Theory]
+    [InlineData("https://synthetic-token@example.com/path")]
+    [InlineData("http://synthetic-token:another-secret@example.com/path")]
+    [InlineData("https://synthetic-token%40escaped@example.com/path")]
+    [InlineData("https://synthetic-token:@example.com/path")]
+    public void AllHttpUserInfoIsMaskedBeforePublication(string url)
+    {
+        var history = new GitCommandActivityHistory();
+        var published = new List<string>();
+        history.Changed += (_, args) =>
+        {
+            if (args.Activity is { } snapshot)
+                published.Add(snapshot.DisplayCommand + snapshot.StandardError);
+            if (args.OutputChunk is { } chunk)
+                published.Add(chunk);
+        };
+        var id = history.Started("git", "/repo", ["fetch", url], GitCommandKind.User);
+        history.OutputReceived(id, GitOutputStream.StandardError, "fatal: unable to access " + url[..20]);
+        history.OutputReceived(id, GitOutputStream.StandardError, url[20..] + "\n");
+        history.Failed(id, 1);
+
+        var activity = history.Get(id)!;
+        Assert.Equal(url[..url.IndexOf("://", StringComparison.Ordinal)] + "://***@example.com/path", activity.Arguments[1]);
+        Assert.Contains("://***@example.com/path", activity.StandardError);
+        Assert.All(published, value => Assert.DoesNotContain("synthetic-token", value));
+        Assert.All(published, value => Assert.DoesNotContain("another-secret", value));
+        Assert.DoesNotContain("synthetic-token", CSharpGit.Presentation.Controls.GitConsoleClipboardText.Build(activity));
+    }
+
+    [Fact]
+    public void HttpWithoutUserInfoPreservesHostAndAtInPath()
+    {
+        Assert.Equal("https://example.com/team@project", GitCommandFormatter.SanitizeOutput("https://example.com/team@project"));
+    }
+
     [Theory]
     [InlineData(GitOutputStream.StandardOutput)]
     [InlineData(GitOutputStream.StandardError)]

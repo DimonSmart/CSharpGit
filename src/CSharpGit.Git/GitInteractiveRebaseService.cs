@@ -197,11 +197,7 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
             var todoPath = Path.Combine(
                 supportDirectory,
                 "todo");
-            var sequenceEditor = Path.Combine(
-                supportDirectory,
-                OperatingSystem.IsWindows()
-                    ? "sequence-editor.cmd"
-                    : "sequence-editor.sh");
+            var sequenceEditor = Path.Combine(supportDirectory, "sequence-editor.sh");
 
             await WriteRawRebaseTodoAsync(
                 todoPath,
@@ -210,9 +206,6 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
             await WriteSequenceEditorAsync(
                 sequenceEditor,
                 todoPath,
-                cancellationToken);
-            await GitRebaseSupport.WriteInteractiveModeAsync(
-                supportDirectory,
                 GitRebaseSupport.RawMode,
                 cancellationToken);
 
@@ -220,7 +213,7 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
                 repository,
                 new Dictionary<string, string?>
                 {
-                    ["GIT_SEQUENCE_EDITOR"] = QuoteCommand(sequenceEditor)
+                    ["GIT_SEQUENCE_EDITOR"] = SequenceEditorCommand(sequenceEditor)
                 },
                 cancellationToken,
                 preserveGitEditor: true,
@@ -298,16 +291,7 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
             var todoPath = Path.Combine(
                 supportDirectory,
                 "todo");
-            var sequenceEditor = Path.Combine(
-                supportDirectory,
-                OperatingSystem.IsWindows()
-                    ? "sequence-editor.cmd"
-                    : "sequence-editor.sh");
-            var messageEditor = Path.Combine(
-                supportDirectory,
-                OperatingSystem.IsWindows()
-                    ? "message-editor.cmd"
-                    : "message-editor.sh");
+            var sequenceEditor = Path.Combine(supportDirectory, "sequence-editor.sh");
 
             await File.WriteAllLinesAsync(
                 todoPath,
@@ -316,19 +300,12 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
             await WriteSequenceEditorAsync(
                 sequenceEditor,
                 todoPath,
-                cancellationToken);
-            await WriteNoOpEditorAsync(
-                messageEditor,
-                cancellationToken);
-            await GitRebaseSupport.WriteInteractiveModeAsync(
-                supportDirectory,
                 GitRebaseSupport.ManagedMode,
                 cancellationToken);
 
             var environment = new Dictionary<string, string?>
             {
-                ["GIT_SEQUENCE_EDITOR"] = QuoteCommand(sequenceEditor),
-                ["GIT_EDITOR"] = QuoteCommand(messageEditor)
+                ["GIT_SEQUENCE_EDITOR"] = SequenceEditorCommand(sequenceEditor)
             };
 
             var result = await RunRebaseCommandAsync(
@@ -389,22 +366,6 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
     {
         var mode = GitRebaseSupport.ReadMode(repository);
         var environment = new Dictionary<string, string?>();
-
-        if (GitRebaseSupport.UseNoOpEditor(mode))
-        {
-            var supportDirectory = GitRebaseSupport.DirectoryPath(repository);
-            Directory.CreateDirectory(supportDirectory);
-
-            var messageEditor = Path.Combine(
-                supportDirectory,
-                OperatingSystem.IsWindows()
-                    ? "message-editor.cmd"
-                    : "message-editor.sh");
-            await WriteNoOpEditorAsync(
-                messageEditor,
-                cancellationToken);
-            environment["GIT_EDITOR"] = QuoteCommand(messageEditor);
-        }
 
         var result = await RunRebaseCommandAsync(
             repository,
@@ -700,9 +661,9 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
                 yield return
                     $"pick {item.Commit} {item.Subject}";
                 yield return
-                    $"exec git commit --amend --no-verify --no-gpg-sign -F {QuoteTodoPath(messagePath)}";
+                    $"exec git commit --amend --no-verify --no-gpg-sign -F {ShellQuotePath(messagePath)}";
                 yield return
-                    $"exec git rev-parse HEAD > {QuoteTodoPath(markerPath)}";
+                    $"exec git rev-parse HEAD > {ShellQuotePath(markerPath)}";
             }
             else
             {
@@ -758,58 +719,25 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
             cancellationToken);
     }
 
-    private static async Task WriteSequenceEditorAsync(
+    private static Task WriteSequenceEditorAsync(
         string scriptPath,
         string todoPath,
+        string mode,
         CancellationToken cancellationToken)
     {
-        var content = OperatingSystem.IsWindows()
-            ? $"@echo off{Environment.NewLine}copy /Y \"{todoPath}\" \"%~1\" >nul{Environment.NewLine}"
-            : $"#!/bin/sh{Environment.NewLine}cp -- {ShellQuote(todoPath)} \"$1\"{Environment.NewLine}";
-
-        await File.WriteAllTextAsync(
-            scriptPath,
-            content,
-            cancellationToken);
-
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(
-                scriptPath,
-                UnixFileMode.UserRead
-                | UnixFileMode.UserWrite
-                | UnixFileMode.UserExecute);
-        }
+        // Git interprets editor commands and todo exec commands through its POSIX
+        // shell, including Git for Windows. Keep paths literal and script newlines LF.
+        // Mark only the operation Git actually handed to the sequence editor.
+        var content = "#!/bin/sh\n"
+            + $"cp -- {ShellQuotePath(todoPath)} \"$1\" && "
+            + $"printf '%s\\n' {ShellQuote(mode)} > \"$(dirname -- \"$1\")/{GitRebaseSupport.ModeFileName}\"\n";
+        return File.WriteAllTextAsync(scriptPath, content, new UTF8Encoding(false), cancellationToken);
     }
 
-    private static async Task WriteNoOpEditorAsync(
-        string scriptPath,
-        CancellationToken cancellationToken)
-    {
-        var content = OperatingSystem.IsWindows()
-            ? $"@echo off{Environment.NewLine}exit /b 0{Environment.NewLine}"
-            : $"#!/bin/sh{Environment.NewLine}exit 0{Environment.NewLine}";
+    private static string SequenceEditorCommand(string path) => $"sh {ShellQuotePath(path)}";
 
-        await File.WriteAllTextAsync(
-            scriptPath,
-            content,
-            cancellationToken);
-
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(
-                scriptPath,
-                UnixFileMode.UserRead
-                | UnixFileMode.UserWrite
-                | UnixFileMode.UserExecute);
-        }
-    }
-
-    private static string QuoteCommand(string path) =>
-        $"\"{path.Replace("\"", "\\\"")}\"";
-
-    private static string QuoteTodoPath(string path) =>
-        $"\"{path.Replace("\\", "/").Replace("\"", "\\\"")}\"";
+    private static string ShellQuotePath(string path) =>
+        ShellQuote(OperatingSystem.IsWindows() ? path.Replace('\\', '/') : path);
 
     private static string ShellQuote(string value) =>
         "'" + value.Replace("'", "'\\''") + "'";

@@ -464,9 +464,8 @@ internal GitTagService(GitCommandExecutor executor)
 
     private static string GitDetail(GitCommandResult result)
     {
-        if (!string.IsNullOrWhiteSpace(result.StandardError)) return result.StandardError.Trim();
-        if (!string.IsNullOrWhiteSpace(result.StandardOutput)) return result.StandardOutput.Trim();
-        return "Git returned no diagnostic message.";
+        var diagnostic = result.DiagnosticForDisplay;
+        return string.IsNullOrWhiteSpace(diagnostic) ? "Git returned no diagnostic message." : diagnostic;
     }
 
     private static string? EmptyToNull(string value) => string.IsNullOrWhiteSpace(value) ? null : value;

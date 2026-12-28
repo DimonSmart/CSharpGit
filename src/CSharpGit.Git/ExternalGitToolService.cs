@@ -358,7 +358,7 @@ internal sealed class ExternalGitToolService : IExternalGitToolService
         var name = string.IsNullOrWhiteSpace(tool) ? "configured tool" : tool;
         var detail = string.IsNullOrWhiteSpace(result.StandardError)
             ? $"Git exited with code {result.ExitCode}."
-            : $"Git exited with code {result.ExitCode}. {result.StandardError.Trim()}";
+            : $"Git exited with code {result.ExitCode}. {result.ErrorForDisplay}";
         return new InvalidOperationException($"{operation} tool \"{name}\" failed. {detail}");
     }
 
@@ -366,7 +366,7 @@ internal sealed class ExternalGitToolService : IExternalGitToolService
     {
         var detail = string.IsNullOrWhiteSpace(result.StandardError)
             ? $"Git exited with code {result.ExitCode}."
-            : $"Git exited with code {result.ExitCode}. {result.StandardError.Trim()}";
+            : $"Git exited with code {result.ExitCode}. {result.ErrorForDisplay}";
         return new InvalidOperationException($"{prefix}. {detail}");
     }
 }

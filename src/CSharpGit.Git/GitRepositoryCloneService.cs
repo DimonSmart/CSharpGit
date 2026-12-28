@@ -137,9 +137,7 @@ internal sealed class GitRepositoryCloneService : IRepositoryCloneService
 
     private static RepositoryCloneException CreateGitFailure(GitCommandResult result)
     {
-        var diagnostic = string.IsNullOrWhiteSpace(result.StandardError)
-            ? result.StandardOutput.Trim()
-            : result.StandardError.Trim();
+        var diagnostic = result.DiagnosticForDisplay;
 
         return new RepositoryCloneException(
             RepositoryCloneFailureKind.GitFailed,

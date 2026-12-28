@@ -84,12 +84,12 @@ internal sealed class GitPushExecutor
     internal static string JoinGitOutput(GitCommandResult result)
     {
         if (string.IsNullOrWhiteSpace(result.StandardOutput))
-            return result.StandardError.Trim();
+            return result.ErrorForDisplay;
 
         if (string.IsNullOrWhiteSpace(result.StandardError))
-            return result.StandardOutput.Trim();
+            return result.OutputForDisplay;
 
-        return $"{result.StandardOutput.Trim()}\n{result.StandardError.Trim()}";
+        return $"{result.OutputForDisplay}\n{result.ErrorForDisplay}";
     }
 
     private static bool ContainsAny(string text, params string[] values) =>

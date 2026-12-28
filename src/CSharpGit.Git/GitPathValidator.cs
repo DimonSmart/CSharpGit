@@ -47,4 +47,24 @@ internal static class GitPathValidator
 
         return fullPath;
     }
+
+    internal static string ResolveWorkingTreeDeletionPath(Repository repository, string path)
+    {
+        var fullPath = ResolveSafeWorkingTreePath(repository, path);
+        var root = Path.GetFullPath(repository.WorkingDirectory);
+        var parent = Path.GetDirectoryName(fullPath);
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        while (parent is not null &&
+            !string.Equals(Path.TrimEndingDirectorySeparator(parent), Path.TrimEndingDirectorySeparator(root), comparison))
+        {
+            // Validate parent directories, not the final entry: deleting a
+            // tracked/untracked file symlink itself must never delete its target.
+            if (Directory.Exists(parent) &&
+                File.GetAttributes(parent).HasFlag(FileAttributes.ReparsePoint))
+                throw new InvalidOperationException("Discard cannot delete a file through a symbolic link or reparse point.");
+            parent = Path.GetDirectoryName(parent);
+        }
+        return fullPath;
+    }
 }
