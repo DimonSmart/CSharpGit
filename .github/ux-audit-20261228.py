@@ -102,7 +102,7 @@ with (out/'app.log').open('w') as stream:
             cmd('xdotool','key','ctrl+v')
             p=snap('04-edited-todo')
             find(p,'fixup')
-            click(p,'Start rebase')
+            x,y,w,h=geom();cmd('xdotool','mousemove',str(x+290),str(y+h-47),'click','1')
             time.sleep(3)
             p=snap('05-interactive-result')
             record('after')
@@ -118,7 +118,7 @@ with (out/'app.log').open('w') as stream:
             cmd('xdotool','key','Escape')
         try:
             p=show_menu()
-            click(p,r'^Settings[.…]*$', (450,500,1100,170))
+            x,y,w,h=geom();cmd('xdotool','mousemove',str(x+w-125),str(y+291),'click','1')
             p=snap('06-settings-general')
             x,y,w,h=geom()
             log(f'Settings client geometry {x},{y},{w},{h}')
