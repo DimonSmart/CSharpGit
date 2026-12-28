@@ -318,17 +318,20 @@ public sealed class InteractiveRebaseTests : IDisposable, IClassFixture<RebaseHi
         Assert.Equal("refs/heads/main", todo.SourceSnapshot.ExpectedHeadReference);
     }
 
-    [Fact]
-    public async Task RawMiddleFixupCombinesWithPreviousCommitAndKeepsBranchAtRewrittenHead()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    [InlineData("\r")]
+    public async Task RawMiddleFixupCombinesWithPreviousCommitAndKeepsBranchAtRewrittenHead(string lineEnding)
     {
         var (repository, service) = await CreateServicesAsync();
         var todo = await service.ReadInteractiveRebaseTodoFromCommitAsync(repository, _b);
         var edited = todo with
         {
             TodoText =
-                $"pick {_c} C{Environment.NewLine}" +
-                $"f {_d} D{Environment.NewLine}" +
-                $"pick {_e} E{Environment.NewLine}"
+                $"pick {_c} C{lineEnding}" +
+                $"f {_d} D{lineEnding}" +
+                $"pick {_e} E{lineEnding}"
         };
 
         var result = await service.StartInteractiveRebaseTodoAsync(repository, edited);

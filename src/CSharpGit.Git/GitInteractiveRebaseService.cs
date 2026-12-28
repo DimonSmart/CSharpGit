@@ -742,11 +742,12 @@ internal sealed class GitInteractiveRebaseService : IInteractiveRebaseService
         string todoText,
         CancellationToken cancellationToken)
     {
-        var content = todoText;
-        if (content.Length > 0
-            && !content.EndsWith('\n')
-            && !content.EndsWith('\r'))
-            content += Environment.NewLine;
+        // WinUI/Uno multiline TextBox can represent logical line breaks as CR.
+        // Git's todo parser requires LF; otherwise the next commands become
+        // part of the first command's subject and commits can be silently lost.
+        var content = todoText.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        if (content.Length > 0 && !content.EndsWith('\n'))
+            content += "\n";
 
         await File.WriteAllTextAsync(
             todoPath,

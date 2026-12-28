@@ -233,7 +233,7 @@ public sealed class InteractiveRebaseViewModel : INotifyPropertyChanged, IDispos
                 async () =>
                     result = await _interactiveRebaseService.StartInteractiveRebaseTodoAsync(
                         repository,
-                        prepared with { TodoText = RebaseTodoText }));
+                        prepared with { TodoText = todoText }));
 
             if (result is not null)
                 context.PublishOperationMessage(result.Message);
