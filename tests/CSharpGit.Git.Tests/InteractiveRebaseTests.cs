@@ -318,17 +318,20 @@ public sealed class InteractiveRebaseTests : IDisposable, IClassFixture<RebaseHi
         Assert.Equal("refs/heads/main", todo.SourceSnapshot.ExpectedHeadReference);
     }
 
-    [Fact]
-    public async Task RawMiddleFixupCombinesWithPreviousCommitAndKeepsBranchAtRewrittenHead()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    [InlineData("\r")]
+    public async Task RawMiddleFixupCombinesWithPreviousCommitAndKeepsBranchAtRewrittenHead(string lineEnding)
     {
         var (repository, service) = await CreateServicesAsync();
         var todo = await service.ReadInteractiveRebaseTodoFromCommitAsync(repository, _b);
         var edited = todo with
         {
             TodoText =
-                $"pick {_c} C{Environment.NewLine}" +
-                $"f {_d} D{Environment.NewLine}" +
-                $"pick {_e} E{Environment.NewLine}"
+                $"pick {_c} C{lineEnding}" +
+                $"f {_d} D{lineEnding}" +
+                $"pick {_e} E{lineEnding}"
         };
 
         var result = await service.StartInteractiveRebaseTodoAsync(repository, edited);
@@ -391,18 +394,21 @@ public sealed class InteractiveRebaseTests : IDisposable, IClassFixture<RebaseHi
         Assert.Equal(["D", "E"], SubjectsAfter(_b));
     }
 
-    [Fact]
-    public async Task RawBreakReturnsPausedAndPreservesTodoText()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    [InlineData("\r")]
+    public async Task RawBreakReturnsPausedAndPreservesTodoText(string lineEnding)
     {
         var (repository, service) = await CreateServicesAsync();
         var todo = await service.ReadInteractiveRebaseTodoFromCommitAsync(repository, _b);
         var text =
-            $"# custom comment{Environment.NewLine}" +
-            Environment.NewLine +
-            $"break{Environment.NewLine}" +
-            $"pick {_c} C{Environment.NewLine}" +
-            $"pick {_d} D{Environment.NewLine}" +
-            $"pick {_e} E{Environment.NewLine}";
+            $"# custom comment{lineEnding}" +
+            lineEnding +
+            $"break{lineEnding}" +
+            $"pick {_c} C{lineEnding}" +
+            $"pick {_d} D{lineEnding}" +
+            $"pick {_e} E{lineEnding}";
 
         var result = await service.StartInteractiveRebaseTodoAsync(
             repository,
@@ -412,7 +418,7 @@ public sealed class InteractiveRebaseTests : IDisposable, IClassFixture<RebaseHi
         Assert.Equal(RepositoryOperation.Rebase, GitOperationDetector.Detect(repository));
 
         var supportDirectory = Path.Combine(repository.GitDirectory, "csharpgit-rebase");
-        Assert.Equal(text, File.ReadAllText(Path.Combine(supportDirectory, "todo")));
+        Assert.Equal(lineEnding == "\r" ? text.Replace('\r', '\n') : text, File.ReadAllText(Path.Combine(supportDirectory, "todo")));
         Assert.Equal("raw", File.ReadAllText(Path.Combine(supportDirectory, "mode")).Trim());
         Assert.False(File.Exists(Path.Combine(
             supportDirectory,

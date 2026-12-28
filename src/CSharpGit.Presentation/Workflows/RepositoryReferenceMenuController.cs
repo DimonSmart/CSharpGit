@@ -156,11 +156,17 @@ internal sealed class RepositoryReferenceMenuController(
         if (!string.IsNullOrWhiteSpace(branch.Upstream))
             AddMenuItem(flyout, "Unset upstream", () => _viewModel.Branches.CanMutate,
                 () => UnsetBranchUpstreamAsync(branch));
-        AddMenuItem(flyout, "Merge into current branch", () => !branch.IsCurrent && !_viewModel.IsBusy, async () =>
-        {
-            _viewModel.RepositoryOperations.SelectedMergeBranch = branch;
-            await _executeCommand(_viewModel.RepositoryOperations.MergeCommand);
-        });
+        var currentBranch = _viewModel.CurrentBranchName;
+        AddMenuItem(flyout, $"Merge into current branch ({currentBranch ?? "detached HEAD"})",
+            () => !branch.IsCurrent && !_viewModel.IsBusy && !_viewModel.RepositoryOperations.HasOperationOrConflicts, async () =>
+            {
+                _viewModel.RepositoryOperations.SelectedMergeBranch = branch;
+                await _executeCommand(_viewModel.RepositoryOperations.MergeCommand);
+            });
+        AddMenuItem(flyout, $"Rebase current branch onto '{branch.Name}'…",
+            () => currentBranch is not null && !branch.IsCurrent && !_viewModel.IsBusy
+                && !_viewModel.RepositoryOperations.HasOperationOrConflicts,
+            () => ConfirmRebaseOntoAsync(branch));
         AddMenuItem(flyout, "Delete",
             () => !branch.IsCurrent && branchWorktree is null && !_viewModel.IsBusy,
             () => _branchDeletion.ConfirmDeleteLocalAsync(branch));
@@ -250,6 +256,29 @@ internal sealed class RepositoryReferenceMenuController(
         var repository = _viewModel.Repository;
         if (repository is null || _isShuttingDown() || !_viewModel.Branches.CanMutate) return;
         await _viewModel.Branches.UnsetUpstreamAsync(repository, branch);
+    }
+
+    private async Task ConfirmRebaseOntoAsync(GitBranch branch)
+    {
+        var repository = _viewModel.Repository;
+        var current = _viewModel.CurrentBranchName;
+        var head = _viewModel.CurrentHeadCommit;
+        if (repository is null || current is null || head is null || branch.IsCurrent
+            || _isShuttingDown() || _viewModel.IsBusy || _viewModel.RepositoryOperations.HasOperationOrConflicts) return;
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = _xamlRoot(),
+            Title = $"Rebase '{current}' onto '{branch.Name}'?",
+            Content = "Your current branch's commits will be replayed onto the selected branch. Commit IDs can change. If the branch was published, coordinate with collaborators before pushing.",
+            PrimaryButtonText = "Rebase",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await _showDialog(dialog) != ContentDialogResult.Primary
+            || _isShuttingDown() || !ReferenceEquals(repository, _viewModel.Repository)
+            || _viewModel.IsBusy) return;
+        await _viewModel.RepositoryOperations.RebaseOntoAsync(repository, current, head, branch);
     }
 
     private async Task ConfirmRemoveRemoteAsync(GitRemote remote)

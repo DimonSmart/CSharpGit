@@ -116,8 +116,8 @@ public sealed class SelectedCommitActionsContractTests
         Assert.Contains("InteractiveRebaseDialog", xaml);
         Assert.Contains("<controls:InteractiveRebaseTodoEditor", xaml);
         Assert.Contains("MaxWidth=\"1200\"", xaml);
-        Assert.Contains("PrimaryButtonText=\"Start rebase\"", xaml);
-        Assert.Contains("CloseButtonText=\"Cancel\"", xaml);
+        Assert.Contains("Content=\"Start rebase\"", xaml);
+        Assert.Contains("Content=\"Cancel\"", xaml);
         Assert.DoesNotContain("Git interprets this todo directly", xaml);
         Assert.DoesNotContain("InteractiveRebasePlanList", xaml);
         Assert.DoesNotContain("RebaseActions", xaml);
@@ -140,7 +140,11 @@ public sealed class SelectedCommitActionsContractTests
 
         Assert.Contains("<x:Double x:Key=\"ContentDialogMaxWidth\">1200</x:Double>", appXaml);
         Assert.Contains("<x:Double x:Key=\"SimpleContentDialogMaxWidth\">1200</x:Double>", appXaml);
-        Assert.Contains("sender.XamlRoot?.Size", dialogs);
+        Assert.Contains("_page.XamlRoot?.Size", dialogs);
+        Assert.True(dialogs.IndexOf("editor.Height = editorHeight", StringComparison.Ordinal)
+                    < dialogs.IndexOf("await ShowAsync(dialog)", StringComparison.Ordinal));
+        Assert.Contains("start.Click += Start_Click", dialogs);
+        Assert.Contains("StartPreparedInteractiveRebaseAsync(submittedTodo)", dialogs);
         Assert.DoesNotContain("ActualWidth - 96d", dialogs);
         Assert.DoesNotContain("ActualHeight - 220d", dialogs);
 

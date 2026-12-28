@@ -259,11 +259,14 @@ internal sealed class InteractiveRebaseAuthorController(
             Content = content
         };
         var rebaseDialog = _rebaseDialog;
-        var startRebaseWasEnabled = rebaseDialog.IsPrimaryButtonEnabled;
+        var start = Dialogs.PageDialogController.FindNamedDescendant<Button>(
+            (DependencyObject)rebaseDialog.Content, "StartInteractiveRebaseButton");
+        if (start is null) return;
+        var startRebaseWasEnabled = start.IsEnabled;
         flyout.Closed += (_, _) =>
         {
             if (!_isShuttingDown())
-                rebaseDialog.IsPrimaryButtonEnabled = startRebaseWasEnabled;
+                start.IsEnabled = startRebaseWasEnabled;
         };
 
         void UpdateAuthorMode()
@@ -353,7 +356,7 @@ internal sealed class InteractiveRebaseAuthorController(
 
         UpdateAuthorMode();
         UpdateScopeInfo();
-        rebaseDialog.IsPrimaryButtonEnabled = false;
+        start.IsEnabled = false;
         flyout.ShowAt(target);
     }
 

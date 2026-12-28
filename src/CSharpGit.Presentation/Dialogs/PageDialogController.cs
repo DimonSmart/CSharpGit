@@ -63,54 +63,63 @@ internal sealed class PageDialogController(Page page, OpenRepositoryViewModel vi
     {
         var dialog = InteractiveRebaseDialog;
 
-        void Dialog_Opened(ContentDialog sender, ContentDialogOpenedEventArgs args)
-        {
-            if (FindNamedDescendant<InteractiveRebaseTodoEditor>(
-                    sender,
-                    "InteractiveRebaseTodoEditor") is not { } editor)
-                return;
+        // Size the actual content before ShowAsync. Resizing the popup from
+        // Opened can leave the rendered footer and hit-test bounds out of sync.
+        var editor = (dialog.Content as Panel)?.Children
+            .OfType<InteractiveRebaseTodoEditor>().SingleOrDefault()
+            ?? throw new InvalidOperationException("The interactive rebase editor is missing.");
+        var rootSize = _page.XamlRoot?.Size;
+        var viewportWidth = rootSize?.Width ?? _page.ActualWidth;
+        var viewportHeight = rootSize?.Height ?? _page.ActualHeight;
+        var dialogWidth = Math.Min(1200d, Math.Max(280d, viewportWidth - 96d));
+        dialog.MaxWidth = dialogWidth;
+        dialog.MinWidth = Math.Min(900d, dialogWidth);
+        editor.Width = Math.Max(200d, dialogWidth - 48d);
+        // Keep space for the title, context, footer and dialog padding.
+        var editorHeight = Math.Clamp(viewportHeight - 260d, 140d, 600d);
+        editor.MinHeight = Math.Min(350d, editorHeight);
+        editor.MaxHeight = editorHeight;
+        editor.Height = editorHeight;
 
-            var rootSize = sender.XamlRoot?.Size;
-            var viewportWidth = rootSize?.Width ?? _page.ActualWidth;
-            var viewportHeight = rootSize?.Height ?? _page.ActualHeight;
-
-            var availableDialogWidth = Math.Max(320d, viewportWidth - 96d);
-            var dialogWidth = Math.Min(1200d, availableDialogWidth);
-            dialog.MaxWidth = dialogWidth;
-            dialog.MinWidth = Math.Min(900d, dialogWidth);
-            editor.Width = Math.Max(240d, dialogWidth - 48d);
-
-            var availableEditorHeight = Math.Max(220d, viewportHeight - 220d);
-            editor.MinHeight = Math.Min(350d, availableEditorHeight);
-            editor.MaxHeight = Math.Min(
-                650d,
-                Math.Max(editor.MinHeight, availableEditorHeight));
-            editor.Height = Math.Min(600d, editor.MaxHeight);
+        void Dialog_Opened(ContentDialog sender, ContentDialogOpenedEventArgs args) =>
             editor.FocusEditor();
+
+        // A wide, multiline editor uses explicit in-content actions rather than
+        // the platform dialog footer (whose pointer activation fails on Skia).
+        var buttons = ((Panel)dialog.Content).Children.OfType<StackPanel>()
+            .SelectMany(panel => panel.Children.OfType<Button>()).ToArray();
+        var start = buttons.Single(button => button.Name == "StartInteractiveRebaseButton");
+        var cancel = buttons.Single(button => button.Name == "CancelInteractiveRebaseButton");
+        start.IsEnabled = true;
+        string? submittedTodo = null;
+        void Start_Click(object sender, RoutedEventArgs args)
+        {
+            submittedTodo = editor.Text;
+            dialog.Hide();
         }
+
+        void Cancel_Click(object sender, RoutedEventArgs args) => dialog.Hide();
 
         var repository = _viewModel.Repository;
         dialog.Opened += Dialog_Opened;
-        ContentDialogResult result;
+        start.Click += Start_Click;
+        cancel.Click += Cancel_Click;
         try
         {
-            result = await ShowAsync(dialog);
+            await ShowAsync(dialog);
         }
         finally
         {
             dialog.Opened -= Dialog_Opened;
+            start.Click -= Start_Click;
+            cancel.Click -= Cancel_Click;
         }
 
-        if (result != ContentDialogResult.Primary || _isShuttingDown()
+        if (submittedTodo is null || _isShuttingDown()
             || !ReferenceEquals(repository, _viewModel.Repository))
             return;
 
-        if (FindNamedDescendant<InteractiveRebaseTodoEditor>(
-                dialog,
-                "InteractiveRebaseTodoEditor") is { } editor)
-        {
-            await _viewModel.InteractiveRebase.StartPreparedInteractiveRebaseAsync(editor.Text);
-        }
+        await _viewModel.InteractiveRebase.StartPreparedInteractiveRebaseAsync(submittedTodo);
     }
 
     internal static T? FindNamedDescendant<T>(DependencyObject root, string name)

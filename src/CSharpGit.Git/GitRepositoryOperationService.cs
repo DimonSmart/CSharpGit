@@ -20,6 +20,34 @@ internal sealed class GitRepositoryOperationService : IRepositoryOperationServic
             ?? throw new ArgumentNullException(nameof(interactiveRebaseService));
     }
 
+    public async Task<RebaseResult> RebaseOntoAsync(
+        Repository repository, string expectedBranch, string expectedHead,
+        GitBranch target, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        GitRefValidator.Validate(expectedBranch, nameof(expectedBranch));
+        GitRefValidator.ValidateObjectId(expectedHead, nameof(expectedHead));
+        GitRefValidator.Validate(target.Name, nameof(target));
+        GitRefValidator.ValidateObjectId(target.Commit, nameof(target));
+
+        var state = await _stateService.ReadAsync(repository, cancellationToken);
+        var current = state.Refs.LocalBranches.FirstOrDefault(branch => branch.IsCurrent);
+        var onto = state.Refs.LocalBranches.FirstOrDefault(branch => branch.Name == target.Name);
+        if (state.IsDetached || current?.Name != expectedBranch || state.HeadCommit != expectedHead
+            || onto is null || onto.IsCurrent || onto.Commit != target.Commit)
+            throw new InvalidOperationException("The selected branches changed. Refresh and confirm the rebase again.");
+        if (state.Operation != RepositoryOperation.None || state.Changes.Any(change => change.IsConflicted))
+            throw new InvalidOperationException("Finish or abort the active operation before rebasing.");
+
+        var execution = await GitRebaseSupport.RunOrdinaryAsync(repository,
+            () => _runner.RunForResultAsync(repository.WorkingDirectory, "Rebase", GitCommandKind.User,
+                cancellationToken, null, ["rebase", onto.Commit]));
+        var diagnostic = string.IsNullOrWhiteSpace(execution.StandardError)
+            ? execution.StandardOutput.Trim() : execution.StandardError.Trim();
+        return await GitRebaseSupport.ClassifyResultAsync(_stateService, repository,
+            execution.ExitCode == 0, diagnostic, cancellationToken);
+    }
+
     public Task ContinueOperationAsync(
         Repository repository,
         CancellationToken cancellationToken = default) =>
@@ -119,11 +147,21 @@ internal sealed class GitRepositoryOperationService : IRepositoryOperationServic
             return;
         }
 
-        await _runner.RunMutationAsync(
-            repository,
-            cancellationToken,
-            command,
-            $"--{action}");
+        var ownedRebase = state.Operation == RepositoryOperation.Rebase
+            && GitRebaseSupport.IsOwned(GitRebaseSupport.ReadMode(repository));
+        try
+        {
+            await _runner.RunMutationAsync(
+                repository,
+                cancellationToken,
+                command,
+                $"--{action}");
+        }
+        finally
+        {
+            if (ownedRebase && GitOperationDetector.Detect(repository) != RepositoryOperation.Rebase)
+                GitRebaseSupport.Cleanup(repository);
+        }
     }
 
     private static async Task WriteNoOpEditorAsync(

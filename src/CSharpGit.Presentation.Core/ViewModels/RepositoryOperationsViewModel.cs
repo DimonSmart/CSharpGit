@@ -84,7 +84,7 @@ public sealed class RepositoryOperationsViewModel : INotifyPropertyChanged, IDis
         ContinueOperationCommand = new AsyncCommand(
             () => RunRepositoryMutationAsync(repository =>
                 _repositoryOperationService.ContinueOperationAsync(repository)),
-            () => CanRunRepositoryMutation && OperationState.CanContinue);
+            () => CanRunRepositoryMutation && OperationState.CanContinue && !HasUnmergedPaths);
         AbortOperationCommand = new AsyncCommand(
             () => RunRepositoryMutationAsync(repository =>
                 _repositoryOperationService.AbortOperationAsync(repository)),
@@ -177,7 +177,13 @@ public sealed class RepositoryOperationsViewModel : INotifyPropertyChanged, IDis
     public string CurrentSideLabel => SelectedConflict?.CurrentLocalLabel ?? "Current/local";
     public string IncomingSideLabel => SelectedConflict?.IncomingRemoteLabel ?? "Incoming/remote";
     public bool HasActiveOperation => OperationState.Kind != RepositoryOperation.None;
+    public bool HasConflicts => Conflicts.Count > 0;
     public bool HasUnmergedPaths => Conflicts.Any(conflict => !conflict.IsResolved);
+    public string ConflictProgress => Conflicts.Count == 0 ? string.Empty
+        : $"{Conflicts.Count(conflict => !conflict.IsResolved)} of {Conflicts.Count} conflicts need resolution";
+    public string ContinueHint => HasUnmergedPaths
+        ? "Choose a version or edit each conflict, then stage the resolution."
+        : "Continue the current Git operation.";
     public bool HasOperationOrConflicts => HasActiveOperation || Conflicts.Count > 0;
 
     private Repository? Repository => _context?.Repository;
@@ -239,7 +245,10 @@ public sealed class RepositoryOperationsViewModel : INotifyPropertyChanged, IDis
               ?? branches.FirstOrDefault(branch => !branch.IsCurrent);
 
         Notify(nameof(HasOperationOrConflicts));
+        Notify(nameof(HasConflicts));
         Notify(nameof(HasUnmergedPaths));
+        Notify(nameof(ConflictProgress));
+        Notify(nameof(ContinueHint));
         RefreshAvailability();
     }
 
@@ -252,7 +261,10 @@ public sealed class RepositoryOperationsViewModel : INotifyPropertyChanged, IDis
         SelectedConflict = null;
         SelectedMergeBranch = null;
         Notify(nameof(HasOperationOrConflicts));
+        Notify(nameof(HasConflicts));
         Notify(nameof(HasUnmergedPaths));
+        Notify(nameof(ConflictProgress));
+        Notify(nameof(ContinueHint));
         RefreshAvailability();
     }
 
@@ -286,6 +298,24 @@ public sealed class RepositoryOperationsViewModel : INotifyPropertyChanged, IDis
         Detach();
     }
 
+    internal async Task RebaseOntoAsync(Repository repository, string expectedBranch, string expectedHead, GitBranch target)
+    {
+        var context = _context;
+        if (context is null || !ReferenceEquals(repository, context.Repository)
+            || !CanRunRepositoryMutation || HasOperationOrConflicts || target.IsCurrent) return;
+
+        RebaseResult? result = null;
+        await context.RunRepositoryOperationMutationAsync(repository, async () =>
+        {
+            result = await _repositoryOperationService.RebaseOntoAsync(repository, expectedBranch, expectedHead, target);
+            if (result.Kind == RebaseResultKind.Failed)
+                throw new InvalidOperationException(result.Message);
+        }, "Rebase");
+
+        if (result is not null && !HasOperationOrConflicts)
+            SetOperationDisplay(result.Message);
+    }
+
     private async Task MergeAsync()
     {
         var context = _context;
@@ -299,7 +329,7 @@ public sealed class RepositoryOperationsViewModel : INotifyPropertyChanged, IDis
             repository,
             async () => result = await _mergeService.MergeAsync(repository, branch.Name));
 
-        if (result is not null)
+        if (result is not null && !(result.Kind == MergeResultKind.Conflicts && HasOperationOrConflicts))
             SetOperationDisplay(result.Message);
     }
 

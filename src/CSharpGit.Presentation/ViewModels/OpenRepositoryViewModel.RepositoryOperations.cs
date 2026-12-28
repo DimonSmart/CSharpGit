@@ -6,14 +6,22 @@ public sealed partial class OpenRepositoryViewModel : IRepositoryOperationsConte
 {
     bool IRepositoryOperationsContext.CanRunRepositoryMutation => CanMutate();
 
-    Task<bool> IRepositoryOperationsContext.RunRepositoryOperationMutationAsync(
+    async Task<bool> IRepositoryOperationsContext.RunRepositoryOperationMutationAsync(
         Repository expectedRepository,
         Func<Task> mutation,
-        string? errorContext) =>
-        ReferenceEquals(Repository, expectedRepository) && CanMutate()
-            ? MutateAsync(
-                mutation,
-                errorContext,
-                expectedRepository: expectedRepository)
-            : Task.FromResult(false);
+        string? errorContext)
+    {
+        if (!ReferenceEquals(Repository, expectedRepository) || !CanMutate()) return false;
+        var previousHead = CurrentHeadCommit;
+        var selectionIntent = History.SelectionIntentVersion;
+        var completed = await MutateAsync(mutation, errorContext, expectedRepository: expectedRepository);
+        if (completed && ReferenceEquals(Repository, expectedRepository)
+            && !RepositoryOperations.HasOperationOrConflicts
+            && CurrentHeadCommit is { } head
+            && !string.Equals(previousHead, head, StringComparison.Ordinal)
+            && History.SelectionIntentVersion == selectionIntent
+            && Stashes.SelectedStash is null)
+            await History.SelectCommitInCurrentHistoryAsync(head, selectionIntent);
+        return completed;
+    }
 }

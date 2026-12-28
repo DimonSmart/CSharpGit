@@ -5,18 +5,17 @@
 
     <ContentDialog x:Key="InteractiveRebaseDialog"
                    Title="Interactive rebase"
-                   PrimaryButtonText="Start rebase"
-                   CloseButtonText="Cancel"
-                   DefaultButton="Primary"
                    MaxWidth="1200">
-      <Grid RowDefinitions="Auto,*"
+      <Grid RowDefinitions="Auto,*,Auto"
             RowSpacing="{StaticResource Spacing.L}"
             MaxWidth="1200"
             HorizontalAlignment="Stretch">
         <Grid ColumnDefinitions="*,Auto">
-          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing.S}">
-            <TextBlock Text="onto:" Style="{StaticResource BodySubduedTextStyle}" />
-            <TextBlock Text="{Binding InteractiveRebase.RebaseOnto}" Style="{StaticResource BodyStrongTextStyle}" IsTextSelectionEnabled="True" />
+          <StackPanel Spacing="{StaticResource Spacing.S}">
+            <TextBlock Text="{Binding InteractiveRebase.RebaseDescription}" Style="{StaticResource BodyStrongTextStyle}"
+                       ToolTipService.ToolTip="{Binding InteractiveRebase.RebaseOnto}" TextWrapping="Wrap" />
+            <TextBlock Text="The base commit is not rewritten. Commits below are replayed in order."
+                       Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
           </StackPanel>
           <Button x:Name="ChangeInteractiveRebaseAuthorButton"
                   Grid.Column="1"
@@ -30,6 +29,13 @@
                                               MaxHeight="650"
                                               HorizontalAlignment="Stretch"
                                               VerticalAlignment="Stretch" />
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                    Spacing="{StaticResource Spacing.M}">
+          <Button x:Name="CancelInteractiveRebaseButton" Content="Cancel"
+                  Style="{StaticResource SecondaryActionButtonStyle}" />
+          <Button x:Name="StartInteractiveRebaseButton" Content="Start rebase"
+                  Style="{StaticResource PrimaryActionButtonStyle}" />
+        </StackPanel>
       </Grid>
     </ContentDialog>
   </Page.Resources>

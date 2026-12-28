@@ -77,6 +77,10 @@ internal sealed class RepositoryPullController(
             return;
         }
         if (result.Kind == PullExecutionKind.Unavailable) return;
+        // A conflict/paused operation already has the actionable repository banner.
+        // Do not block it behind another modal containing the same Git instructions.
+        if (result.Kind == PullExecutionKind.NeedsAttention
+            && _viewModel.RepositoryOperations.HasOperationOrConflicts) return;
 
         var title = result.Kind switch
         {
