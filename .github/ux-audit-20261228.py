@@ -104,27 +104,23 @@ with (out/'app.log').open('w') as stream:
             p=snap('04-edited-todo')
             find(p,'fixup')
             x,y,w,h=geom()
-            # Match the visible Start button from rendered text, then the accent fill.
+            # Primary button is anchored right in the footer. Detect a filled
+            # accent rectangle (not the single-pixel focused-editor underline).
             x,y,w,h=geom()
-            try:
-                clickx,yy=find(p,r"Start rebase",(w//2,h//3,x+w//2,y+h*2//3))
-            except RuntimeError:
-                im=Image.open(p).convert("RGB")
-                runs=[]
-                for yy in range(y+h-180,y+h-5):
-                    begin=None
-                    for xx in range(x+w//2,x+w-15):
-                        r,g,b=im.getpixel((xx,yy))
-                        blue=b>r+35 and b>g+15
-                        if blue and begin is None:begin=xx
-                        if not blue and begin is not None:
-                            if xx-begin>60:runs.append((xx-begin,begin,xx,yy))
-                            begin=None
-                assert runs, "No rendered primary button found"
-                longest=max(r[0] for r in runs)
-                candidates=[r for r in runs if r[0]>=longest-4]
-                _,a,b,yy=candidates[len(candidates)//2]
-                clickx=(a+b)//2
+            im=Image.open(p).convert("RGB")
+            runs=[]
+            for yy in range(y+h-180,y+h-5):
+                begin=None
+                for xx in range(x+w-220,x+w-15):
+                    r,g,b=im.getpixel((xx,yy))
+                    blue=b>r+35 and b>g+15
+                    if blue and begin is None:begin=xx
+                    if not blue and begin is not None:
+                        if 65<xx-begin<130:runs.append((xx-begin,begin,xx,yy))
+                        begin=None
+            assert len(runs)>=12, "No rendered primary button rectangle found"
+            _,a,b,yy=runs[len(runs)//2]
+            clickx=(a+b)//2
             log(f"Primary button visual target {clickx},{yy}")
             cmd('xdotool','mousemove',str(clickx),str(yy))
             time.sleep(.3);cmd('xdotool','mousedown','1');time.sleep(.25);cmd('xdotool','mouseup','1')
