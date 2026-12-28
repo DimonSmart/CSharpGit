@@ -140,6 +140,15 @@ private readonly GitRepositoryCommandRunner _runner;
         if (change.WorkingTreeStatus == 'R'
             && change.OriginalPath is not null)
         {
+            // A case-only rename can refer to the same physical file on an
+            // insensitive filesystem. Restoring then deleting that alias would
+            // remove the restored file. Refuse ambiguous/stale snapshots.
+            var originalPath = GitPathValidator.ResolveSafeWorkingTreePath(repository, change.OriginalPath);
+            var destinationPath = GitPathValidator.ResolveSafeWorkingTreePath(repository, change.Path);
+            if (string.Equals(originalPath, destinationPath, StringComparison.OrdinalIgnoreCase)
+                && File.Exists(originalPath))
+                throw new InvalidOperationException("The rename paths may refer to the same file. Refresh before discarding.");
+
             // Validate before restoring, then revalidate immediately before deleting.
             // If restore fails, leave the rename destination intact.
             await EnsureUntrackedDeletionPathAsync(repository, change.Path, cancellationToken);

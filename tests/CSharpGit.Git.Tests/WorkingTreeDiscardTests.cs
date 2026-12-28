@@ -256,6 +256,21 @@ public sealed class WorkingTreeDiscardTests : IDisposable
     }
 
     [Fact]
+    public async Task RenameDiscardRefusesAmbiguousCaseAliases()
+    {
+        InitializeRepository(withCommit: true);
+        CommitFile("original.txt", "original", "base");
+        var path = Path.Combine(_temporaryDirectory, "ORIGINAL.txt");
+        File.WriteAllText(path, "keep");
+        var (_, workingTreeService, repository) = await OpenAsync();
+        var rename = new WorkingTreeChange("ORIGINAL.txt", ' ', 'R', "original.txt");
+
+        var result = Assert.Single(await ExecuteAsync(workingTreeService, repository, WorkingTreeDiscard.CreateSelected([rename])!));
+        Assert.Equal(WorkingTreeDiscardOutcome.Failed, result.Outcome);
+        Assert.Equal("keep", File.ReadAllText(path));
+    }
+
+    [Fact]
     public async Task RenameDiscardPreservesDestinationIfOriginalCannotBeRestored()
     {
         InitializeRepository(withCommit: true);
