@@ -109,13 +109,13 @@ with (out/'app.log').open('w') as stream:
         log('Conflict banner: '+visible)
         assert not any('Pull needs attention' in t[0] for t in lines(p)), 'Duplicate blocking modal'
         assert 'Git Console' not in ' '.join(t[0] for t in lines(p)), 'Unexpected console auto-open'
-        click(p,'Use replayed commit',(w,180,x,y))
+        click(p,'Use replayed commit',(220,35,x+4,y+108))
         p=snap('04-selected-local-version')
         assert (repo/'settings.txt').read_text()=='port=2000\n'
-        click(p,'Stage resolution',(w,180,x,y))
+        cmd('xdotool','mousemove',str(x+478),str(y+124),'click','1')
         p=snap('05-staged')
         assert not git('ls-files','-u')
-        click(p,r'Continue',(w,150,x,y))
+        cmd('xdotool','mousemove',str(x+w-137),str(y+60),'click','1')
         time.sleep(3)
         p=snap('06-continued')
         assert git('branch','--show-current')=='feature/login'
