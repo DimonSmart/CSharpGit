@@ -61,7 +61,7 @@ internal sealed class RepositoryToolbarActionController(
                 _runUiOperation(() => _pull.PullAsync(PullStrategy.Rebase), "Rebase pull");
                 break;
             case RepositoryToolbarAction.PullSettings:
-                _settings.Open(SettingsSection.General, focusPullStrategy: true);
+                _settings.Open(SettingsSection.GitBehavior, focusPullStrategy: true);
                 break;
             case RepositoryToolbarAction.PushPrimary:
                 _runUiOperation(_push.PushPrimaryAsync, "Push");

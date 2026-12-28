@@ -39,7 +39,7 @@ public sealed class RepositoryIdentityUiContractTests
         Assert.Contains("RepositoryIdentitySettingsViewModel(_repositoryIdentityService, repositoryAccessor, gitAdmission)", controller);
         Assert.Contains("RepositoryChanged() => _page?.RepositoryChanged()", controller);
 
-        Assert.Contains("Repository settings…", mainXaml);
+        Assert.Contains("Repository identity…", mainXaml);
         Assert.Contains("RepositorySettings_Click", mainXaml);
         Assert.Contains("case RepositoryToolbarAction.RepositorySettings:", mainSettings);
         Assert.Contains("_settings.Open(SettingsSection.Identity)", mainSettings);
@@ -51,19 +51,21 @@ public sealed class RepositoryIdentityUiContractTests
     }
 
     [Fact]
-    public void SettingsNavigationOrderIsGeneralIdentityGitToolsDiagnostics()
+    public void SettingsNavigationOrderSeparatesApplicationBehaviorAndGitConfiguration()
     {
         var root = FindRepositoryRoot();
         var xaml = File.ReadAllText(Path.Combine(root, "src", "CSharpGit.Presentation", "SettingsPage.xaml"));
         var page = File.ReadAllText(Path.Combine(root, "src", "CSharpGit.Presentation", "SettingsPage.xaml.cs"));
 
         var general = xaml.IndexOf("Text=\"General\"", StringComparison.Ordinal);
+        var behavior = xaml.IndexOf("Text=\"Git behavior\"", StringComparison.Ordinal);
         var identity = xaml.IndexOf("Text=\"Identity\"", StringComparison.Ordinal);
         var gitTools = xaml.IndexOf("Text=\"Git Tools\"", StringComparison.Ordinal);
         var diagnostics = xaml.IndexOf("Text=\"Diagnostics\"", StringComparison.Ordinal);
 
-        Assert.True(general >= 0 && general < identity && identity < gitTools && gitTools < diagnostics);
+        Assert.True(general >= 0 && general < behavior && behavior < identity && identity < gitTools && gitTools < diagnostics);
         Assert.Contains("SettingsSection.General", page);
+        Assert.Contains("SettingsSection.GitBehavior", page);
         Assert.Contains("SettingsSection.Identity", page);
         Assert.Contains("SettingsSection.GitTools", page);
         Assert.Contains("SettingsSection.Diagnostics", page);

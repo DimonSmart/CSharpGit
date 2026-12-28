@@ -374,10 +374,21 @@ public sealed class GitToolSectionViewModel : INotifyPropertyChanged
     public string ResolvedExecutableDisplay => string.IsNullOrWhiteSpace(_snapshot?.ResolvedExecutable) ? "Not resolved" : _snapshot.ResolvedExecutable!;
     public string EffectivePathDisplay => string.IsNullOrWhiteSpace(_snapshot?.EffectivePath) ? "Git built-in / PATH" : _snapshot.EffectivePath!;
     public string EffectiveCommandDisplay => string.IsNullOrWhiteSpace(_snapshot?.EffectiveCommand) ? "Git built-in" : _snapshot.EffectiveCommand!;
-    public string ValidationDisplay => EditValidationMessage
-        ?? (_snapshot is null || _snapshot.Validation.Count == 0
-            ? "Configuration looks usable."
-            : string.Join(Environment.NewLine, _snapshot.Validation.Select(message => $"{message.Severity}: {message.Message}")));
+    public string ValidationDisplay
+    {
+        get
+        {
+            if (EditValidationMessage is { } error) return error;
+            if (IsDirty) return "Unsaved changes. Save to apply, then test the effective configuration.";
+            if (_snapshot is null) return "Reading Git configuration…";
+            if (_snapshot.Validation.Count > 0)
+                return string.Join(Environment.NewLine, _snapshot.Validation.Select(message => $"{message.Severity}: {message.Message}"));
+            if (string.IsNullOrWhiteSpace(_snapshot.EffectiveValue)) return "No effective tool configured.";
+            if (IsEditor && _snapshot.EffectiveValue.Trim() is "vi" or "vim" or "nano")
+                return "This editor normally requires a terminal. Choose a graphical editor for external editor actions.";
+            return "No configuration problems detected. Use Test to check actual launch.";
+        }
+    }
 
     public string OverrideNotice
     {
