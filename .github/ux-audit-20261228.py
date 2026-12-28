@@ -118,7 +118,7 @@ with (out/'app.log').open('w') as stream:
             cmd('xdotool','key','Escape')
         try:
             p=show_menu()
-            click(p,r'^Settings[.…]*
+            click(p,r'^Settings[.…]*$', (450,500,1100,170))
             p=snap('06-settings-general')
             x,y,w,h=geom()
             log(f'Settings client geometry {x},{y},{w},{h}')
