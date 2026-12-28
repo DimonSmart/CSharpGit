@@ -1,0 +1,24 @@
+name: Pull rebase UX audit (temporary)
+on:
+  push:
+    branches: [audit/pull-rebase-ui-20261228]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xauth openbox xdotool imagemagick tesseract-ocr xclip x11-utils libgl1-mesa-dri libx11-6 libxext6 libxi6 libxrandr2 libxcursor1 libxinerama1 libfontconfig1 libfreetype6 libice6 libsm6 libxkbcommon0
+      - run: dotnet build src/CSharpGit.Presentation/CSharpGit.Presentation.csproj -c Release -p:NuGetAudit=false
+      - name: Real desktop UX audit
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" bash -c 'openbox >/tmp/audit-wm.log 2>&1 & sleep 1; exec python3 .github/ux-audit-20261228.py'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-ux-evidence
+          path: ux-audit-output/
