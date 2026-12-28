@@ -102,8 +102,15 @@ with (out/'app.log').open('w') as stream:
             cmd('xdotool','key','ctrl+v')
             p=snap('04-edited-todo')
             find(p,'fixup')
-            x,y,w,h=geom();cmd('xdotool','mousemove',str(x+290),str(y+h-47),'click','1')
-            time.sleep(3)
+            x,y,w,h=geom()
+            for attempt in range(2):
+                cmd('xdotool','mousemove',str(x+290),str(y+h-47))
+                time.sleep(.3);cmd('xdotool','mousedown','1');time.sleep(.25);cmd('xdotool','mouseup','1')
+                time.sleep(3)
+                if git('rev-parse','HEAD')!=before or git('status','--porcelain'):break
+                p=snap('start-rebase-retry-'+str(attempt))
+                if not any('Interactive rebase' in line[0] for line in lines(p,(900,180,x+45,y+10))):break
+            time.sleep(2)
             p=snap('05-interactive-result')
             record('after')
             count=int(git('rev-list','--count','main..HEAD'))
@@ -123,13 +130,15 @@ with (out/'app.log').open('w') as stream:
             x,y,w,h=geom()
             log(f'Settings client geometry {x},{y},{w},{h}')
             region=(min(220,w),h,x,y)
-            for name in ('Identity','Git Tools','Diagnostics','General'):
-                click(p,'^'+name+'$',region)
+            for name,offset in [('Identity',115),('Git Tools',161),('Diagnostics',208),('General',69)]:
+                cmd('xdotool','mousemove',str(x+80),str(y+offset))
+                time.sleep(.2);cmd('xdotool','mousedown','1');time.sleep(.15);cmd('xdotool','mouseup','1')
                 p=snap('settings-'+name.replace(' ','-').lower())
+                log('Settings section captured: '+name)
             # Scroll General and Git Tools to inspect content below fold.
             cmd('xdotool','mousemove',str(x+w-110),str(y+h-160),'click','5','click','5','click','5')
             p=snap('settings-general-lower')
-            click(p,'^Git Tools$',region)
+            cmd('xdotool','mousemove',str(x+80),str(y+161),'click','1')
             p=snap('settings-git-tools-top')
             cmd('xdotool','mousemove',str(x+w-110),str(y+h-160),'click','5','click','5','click','5','click','5')
             snap('settings-git-tools-lower')
